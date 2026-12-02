@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T01:23:00+02:00",
+  "title": "Design System: איתור מלאי תרופות (Pharm Finder)",
+  "extensions": {
+    "colorMeta": {
+      "pine-deep": {
+        "role": "primary",
+        "displayName": "Deep Forest Pine",
+        "canonical": "#163B2D",
+        "tonalRamp": ["#0B1E17", "#112D22", "#163B2D", "#214E3D", "#356B56", "#649884", "#A4C7B8", "#EEF3EF"]
+      },
+      "course-plum": {
+        "role": "primary",
+        "displayName": "Course Plum",
+        "canonical": "#8E1F6B",
+        "tonalRamp": ["#450D34", "#66144C", "#8E1F6B", "#A83283", "#C259A1", "#D88AC0", "#ECC0DE", "#F9EFF6"]
+      },
+      "map-canvas": {
+        "role": "neutral",
+        "displayName": "Map Canvas",
+        "canonical": "#FAFAF8",
+        "tonalRamp": ["#18221D", "#303D36", "#4A5A52", "#75877E", "#A9B9B0", "#DCE4DF", "#EEF3EF", "#FAFAF8"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Top pine header title" },
+      "title": { "displayName": "Title", "purpose": "Drawer headings, split card, and branch names" },
+      "body": { "displayName": "Body", "purpose": "Addresses and empty-state guidance" },
+      "label": { "displayName": "Label", "purpose": "Cabinet chips, filter controls, and stock tags" },
+      "metric": { "displayName": "Metric", "purpose": "Tabular branch distances and control numerals" }
+    },
+    "shadows": [
+      {
+        "name": "overlay-popover",
+        "value": "0 6px 18px rgba(22, 59, 45, 0.16)",
+        "purpose": "Floating location selector popover and Leaflet map popups"
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "150ms cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Fast button, filter, and selection state feedback"
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Triggers live multi-medication stock lookup or saves a strict medication definition.",
+      "html": "<button class=\"ds-btn-primary\">בדוק מלאי (2)</button>",
+      "css": ".ds-btn-primary { background: #8E1F6B; color: #FFFFFF; border: 1px solid #8E1F6B; border-radius: 4px; padding: 6px 14px; font-size: 12px; font-weight: 800; transition: background-color 150ms ease; cursor: pointer; } .ds-btn-primary:hover { background: #741757; } .ds-btn-primary:focus-visible { outline: 2px solid #8E1F6B; outline-offset: 2px; }"
+    },
+    {
+      "name": "ISOM Control Badge",
+      "kind": "chip",
+      "refersTo": "control-badge",
+      "description": "Numbered circular marker linking each branch row directly to its map pin.",
+      "html": "<span class=\"ds-control-badge\">1</span>",
+      "css": ".ds-control-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9999px; border: 2px solid #8E1F6B; background: #FFFFFF; color: #8E1F6B; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Waze Navigation Button",
+      "kind": "button",
+      "refersTo": "button-nav",
+      "description": "One-tap branch navigation action inside each branch row and split-stop.",
+      "html": "<a class=\"ds-btn-nav\" href=\"#\">Waze</a>",
+      "css": ".ds-btn-nav { display: inline-flex; align-items: center; gap: 4px; background: #163B2D; color: #FFFFFF; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 700; text-decoration: none; transition: background-color 150ms ease; } .ds-btn-nav:hover { background: #214E3D; }"
+    },
+    {
+      "name": "Strict Medication Input",
+      "kind": "input",
+      "description": "Text field for precise brand/ingredient, form, and strength entry.",
+      "html": "<input class=\"ds-input\" value=\"Humalog lispro vial 10ml\" />",
+      "css": ".ds-input { background: #FAFAF8; color: #18221D; border: 1px solid #C8D6CE; border-radius: 4px; padding: 8px 12px; font-size: 14px; } .ds-input:focus-visible { outline: 2px solid #8E1F6B; outline-offset: 2px; }"
+    },
+    {
+      "name": "In-Stock Medication Pill",
+      "kind": "chip",
+      "description": "Per-medication availability indicator inside each branch row.",
+      "html": "<span class=\"ds-pill-ok\">✓ Humalog Vial 10ml · במלאי</span>",
+      "css": ".ds-pill-ok { display: inline-flex; align-items: center; gap: 4px; background: #ECFDF5; color: #15803D; border: 1px solid #15803D; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Orienteering Control Sheet & Map Legend",
+    "overview": "Built for fast, one-handed Hebrew (RTL) medication runs in Israel, the system borrows the discipline of an ISOM orienteering map and control-description sheet without becoming a visual costume. A deep forest-pine command header (#163B2D) holds the saved medication cabinet and location selector, a pale-sage legend strip (#EEF3EF) exposes chain filters and live upstream counts, and a map-white canvas (#FAFAF8) pairs numbered course-plum control circles (#8E1F6B) in the branch list directly with matching numbered markers and split-route legs on the interactive map.",
+    "keyCharacteristics": [
+      "High-contrast outdoor readability with crisp hairline borders instead of decorative drop shadows.",
+      "Course-plum (#8E1F6B) reserved strictly for primary actions, active selections, ISOM control circles, and split-order course lines.",
+      "Tabular numerals (font-variant-numeric: tabular-nums) across all distances, branch counts, and closing times.",
+      "Zero synthetic stock indicators—upstream errors and unmapped items appear transparently in-place."
+    ],
+    "rules": [
+      { "name": "The Course-Plum Rule", "body": "Course plum (#8E1F6B) marks only the active trip, selected branch, split-route stops, and primary action—never decorative headers or static badges.", "section": "colors" },
+      { "name": "The Tabular Measurement Rule", "body": "Every distance, branch count, Largo code, and closing time uses tabular-nums so rows align vertically during rapid scanning.", "section": "typography" },
+      { "name": "The Hairline-Over-Shadow Rule", "body": "List rows and split-stop panels rely on structural 1px borders rather than stacked drop-shadow cards.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep tabular-nums on every distance, count, and timestamp.",
+      "Do pair every branch row's control number with its corresponding Leaflet map marker.",
+      "Do display explicit per-chain errors and unmapped medication indicators honestly."
+    ],
+    "donts": [
+      "Don't add marketing hero sections, eyebrow kickers above headings, or decorative blur/gradient text.",
+      "Don't wrap list items in nested shadowed cards; use crisp hairline dividers on #FAFAF8.",
+      "Don't substitute unicode emoji icons for lucide-react strokes or fabricate fallback stock data."
+    ]
+  }
+}

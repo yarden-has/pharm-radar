@@ -1,0 +1,84 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-canvas: #fafaf8;
+  --bg-surface: #ffffff;
+  --bg-legend: #eef3ef;
+  --bg-header: #163b2d;
+  --bg-header-elevated: #214e3d;
+  --text-ink: #18221d;
+  --text-muted: #4a5a52;
+  --text-on-pine: #fafaf8;
+  --text-on-pine-muted: #c7ddd0;
+  --border-hairline: #dce4df;
+  --border-legend: #c8d6ce;
+  --accent-plum: #8e1f6b;
+  --accent-plum-soft: #f9eff6;
+  --chain-sp: #0d7a66;
+  --chain-mac: #1d4ed8;
+  --status-ok: #15803d;
+  --status-ok-bg: #ecfdf5;
+  --status-low: #b45309;
+  --status-low-bg: #fffbeb;
+  --status-out: #b91c1c;
+  --status-out-bg: #fef2f2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-ink);
+  font-family: var(--font-heebo), sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-plum);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-plum);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbar aligned to orienteering pine/sage palette */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-legend);
+}
+::-webkit-scrollbar-thumb {
+  background: #9db2a5;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bg-header);
+}
+
+/* Leaflet overrides for clean RTL popups and ISOM markers */
+.leaflet-container {
+  font-family: var(--font-heebo), sans-serif;
+  background: #eef3ef;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 6px;
+  border: 1.5px solid #163b2d;
+  box-shadow: 0 6px 18px rgba(22, 59, 45, 0.16);
+}
+.leaflet-popup-content {
+  margin: 10px 12px;
+  direction: rtl;
+  text-align: right;
+}
