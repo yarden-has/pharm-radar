@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import type { SavedMedication, UserLocation } from '@/lib/types';
-import { HEBREW_FORM_LABELS } from '@/lib/drug-matcher';
 
 const QUICK_CITIES: UserLocation[] = [
   { lat: 32.0853, lng: 34.7818, label: 'תל אביב - יפו', cityName: 'תל אביב - יפו' },
@@ -232,8 +231,6 @@ export default function MedicationCabinetHeader({
         {/* Saved personal medication cabinet chips */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {cabinet.map((med) => {
-            const formTag =
-              med.spec.form !== 'any' ? HEBREW_FORM_LABELS[med.spec.form].split(' ')[0] : '';
             const hasWarning = !med.superPharm && !med.maccabi;
             return (
               <div
@@ -260,15 +257,6 @@ export default function MedicationCabinetHeader({
                     <Check className="h-2.5 w-2.5" />
                   </span>
                   <span className="max-w-[175px] truncate">{med.label}</span>
-                  {formTag && (
-                    <span
-                      className={`text-[10px] font-semibold ${
-                        med.active ? 'text-[#4A5A52]' : 'text-[#C7DDD0]'
-                      }`}
-                    >
-                      · {formTag}
-                    </span>
-                  )}
                   {hasWarning && (
                     <span className="text-[10px] font-bold text-[#B91C1C]">(לא ממופה)</span>
                   )}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildUnifiedMatches,
   parseStrictQuery,
   resolveEnglishSearchTerms,
   scoreCandidate,
@@ -50,5 +51,28 @@ describe('drug-matcher', () => {
     expect(resolveEnglishSearchTerms('אקמול')).toContain('ACAMOL');
     expect(resolveEnglishSearchTerms('הומלוג')).toContain('HUMALOG');
     expect(resolveEnglishSearchTerms('אוגמנטין')).toContain('AUGMENTIN');
+  });
+
+  it('auto-matches identical cross-chain items and keeps conflicting forms separate', () => {
+    const parsed = parseStrictQuery('Humalog vial 10ml');
+    const spList: MedicationCandidate[] = [
+      { chain: 'super-pharm', id: '305784', name: 'HUMALOG VIAL 10ML', isPrescription: true, matchScore: 95 },
+      { chain: 'super-pharm', id: '361114', name: 'HUMALOG KWIKPEN', isPrescription: true, matchScore: 20 },
+    ];
+    const macList: MedicationCandidate[] = [
+      { chain: 'maccabi', id: '69988', name: 'HUMALOG INSULIN VIAL 10ML', isPrescription: true, matchScore: 95 },
+      { chain: 'maccabi', id: '18782', name: 'HUMALOG INSULIN MIX 25 KWIKPE', isPrescription: true, matchScore: 10 },
+    ];
+
+    const unified = buildUnifiedMatches(spList, macList, parsed);
+    const vialMatch = unified.find((u) => u.superPharm?.id === '305784');
+    expect(vialMatch).toBeDefined();
+    expect(vialMatch?.autoMatched).toBe(true);
+    expect(vialMatch?.maccabi?.id).toBe('69988');
+
+    // Conflicting MIX 25 vs plain KWIKPEN should NOT auto-match
+    const kwikpen = unified.find((u) => u.superPharm?.id === '361114');
+    expect(kwikpen?.autoMatched).toBe(false);
+    expect(kwikpen?.maccabi).toBeNull();
   });
 });

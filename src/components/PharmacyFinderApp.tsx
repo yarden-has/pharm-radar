@@ -266,12 +266,12 @@ export default function PharmacyFinderApp() {
                     הגדר את התרופות שלך פעם אחת — ושמור לביקורים הבאים
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#4A5A52]">
-                    הזן תרופה אחת או יותר בהגדרה מדויקת (למשל{' '}
+                    חפש תרופה אחת או יותר (למשל{' '}
                     <span dir="ltr" className="font-bold text-[#18221D]">
-                      Humalog lispro vial 10ml
+                      Humalog vial 10ml
                     </span>{' '}
-                    או <strong>אקמול 500 מ״ג</strong>), התאם לסופר-פארם ומכבי פארם, ובדוק בלחיצה אחת
-                    היכן הכול זמין או איך לפצל בין סניפים קרובים.
+                    או <strong>אקמול</strong>), לחץ <strong>הוסף לסל</strong>, ובדוק בלחיצה אחת היכן
+                    הכול זמין או איך לפצל בין סניפים קרובים.
                   </p>
                   {!drawerOpen && (
                     <button

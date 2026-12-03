@@ -34,6 +34,15 @@ export interface MedicationCandidate {
   mismatchedQualifiers?: string[];
 }
 
+export interface UnifiedMedicationMatch {
+  key: string;
+  displayName: string;
+  superPharm: MedicationCandidate | null;
+  maccabi: MedicationCandidate | null;
+  autoMatched: boolean;
+  confidence: number;
+}
+
 export interface SavedMedication {
   id: string;
   label: string;

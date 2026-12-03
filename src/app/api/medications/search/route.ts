@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  buildUnifiedMatches,
   containsHebrew,
   parseStrictQuery,
   resolveEnglishSearchTerms,
@@ -105,13 +106,18 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const spSorted = annotateAndSort(superPharmRaw, parsed);
+  const macSorted = annotateAndSort(maccabiRaw, parsed);
+  const unified = buildUnifiedMatches(spSorted, macSorted, parsed);
+
   return NextResponse.json(
     {
       query: q,
       parsedSpec: parsed.effectiveSpec,
       resolvedEnglishTerms,
-      superPharm: annotateAndSort(superPharmRaw, parsed),
-      maccabi: annotateAndSort(maccabiRaw, parsed),
+      unified,
+      superPharm: spSorted,
+      maccabi: macSorted,
       errors,
     },
     {

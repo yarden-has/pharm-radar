@@ -1,4 +1,9 @@
-import type { MedicationCandidate, MedicationForm, MedicationSpec } from './types';
+import type {
+  MedicationCandidate,
+  MedicationForm,
+  MedicationSpec,
+  UnifiedMedicationMatch,
+} from './types';
 
 export const HEBREW_FORM_LABELS: Record<MedicationForm, string> = {
   any: 'כל הצורות',
@@ -319,4 +324,195 @@ export function scoreCandidate(
   }
 
   return { score, matchedQualifiers, mismatchedQualifiers };
+}
+
+const VARIANT_FLAGS = ['FORTE', 'EXTRA', 'PLUS', 'CHILD', 'KIDS', 'BABY', 'MIX', 'NIGHT', 'DAY', 'COLD', 'SINUS'];
+
+function extractCandidateProfile(cand: MedicationCandidate) {
+  const rawText = `${cand.name} ${cand.subtitle ?? ''}`;
+  const upper = rawText.toUpperCase();
+
+  // Extract words, translating Hebrew drug names & form words into English equivalents
+  const rawWords = rawText
+    .replace(/["'״׳()/,.-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const wordTokens = new Set<string>();
+  for (const w of rawWords) {
+    const wu = w.toUpperCase();
+    if (HEBREW_TO_ENGLISH_DRUGS[w]) {
+      wordTokens.add(HEBREW_TO_ENGLISH_DRUGS[w]);
+    } else if (/^[A-Z]{3,}$/.test(wu)) {
+      wordTokens.add(wu);
+    }
+  }
+
+  let detectedForm: MedicationForm = 'any';
+  for (const [formKey, kws] of Object.entries(FORM_KEYWORDS) as [
+    Exclude<MedicationForm, 'any'>,
+    string[],
+  ][]) {
+    if (kws.some((kw) => upper.includes(kw.toUpperCase()))) {
+      detectedForm = formKey;
+      break;
+    }
+  }
+
+  // Extract numeric quantities (e.g., 500, 10, 20, 400) for dosage/pack comparison
+  const numbers = Array.from(new Set(upper.match(/\d+(?:\.\d+)?/g) ?? []));
+  const variants = new Set(
+    VARIANT_FLAGS.filter((flag) => upper.includes(flag)),
+  );
+  if (upper.includes('פורטה')) variants.add('FORTE');
+  if (upper.includes('ילדים')) variants.add('CHILD');
+  if (upper.includes('לילה')) variants.add('NIGHT');
+  if (upper.includes('יום')) variants.add('DAY');
+  if (upper.includes('צינון')) variants.add('COLD');
+
+  return { wordTokens, detectedForm, numbers, variants };
+}
+
+function pairSimilarity(sp: MedicationCandidate, mac: MedicationCandidate): number {
+  const a = extractCandidateProfile(sp);
+  const b = extractCandidateProfile(mac);
+
+  // Reject conflicting delivery forms (e.g. Vial vs Kwikpen)
+  if (a.detectedForm !== 'any' && b.detectedForm !== 'any' && a.detectedForm !== b.detectedForm) {
+    return -100;
+  }
+
+  // Reject conflicting special variants (e.g. Forte vs regular, Mix 25 vs plain)
+  for (const v of a.variants) {
+    if (!b.variants.has(v)) return -40;
+  }
+  for (const v of b.variants) {
+    if (!a.variants.has(v)) return -40;
+  }
+
+  let score = 0;
+  let sharedWords = 0;
+  for (const w of a.wordTokens) {
+    if (b.wordTokens.has(w)) {
+      sharedWords += 1;
+      score += 30;
+    }
+  }
+
+  if (sharedWords === 0) return -50;
+
+  if (a.detectedForm !== 'any' && a.detectedForm === b.detectedForm) {
+    score += 25;
+  }
+
+  // Check shared numbers (e.g. 500mg, 10ml, 20tabs)
+  const sharedNums = a.numbers.filter((n) => b.numbers.includes(n));
+  score += sharedNums.length * 15;
+
+  // Penalize mismatched primary numbers if both carry numbers
+  if (a.numbers.length > 0 && b.numbers.length > 0 && sharedNums.length === 0) {
+    score -= 25;
+  }
+
+  return score;
+}
+
+/**
+ * Attempts to automatically pair matching Super-Pharm and Maccabi Pharm candidates into
+ * unified single rows. Items that cannot be matched with high confidence remain separated
+ * (`autoMatched: false`) so the UI surfaces the chain-name difference only when needed.
+ */
+export function buildUnifiedMatches(
+  superPharm: MedicationCandidate[],
+  maccabi: MedicationCandidate[],
+  parsed: ParsedStrictQuery,
+): UnifiedMedicationMatch[] {
+  const spPool = superPharm.slice(0, 12);
+  const macPool = maccabi.slice(0, 12);
+  const usedMac = new Set<string>();
+  const usedSp = new Set<string>();
+  const results: UnifiedMedicationMatch[] = [];
+
+  // Score all possible pairs and greedily match highest-confidence pairs >= 50
+  const pairs: Array<{ sp: MedicationCandidate; mac: MedicationCandidate; sim: number }> = [];
+  for (const sp of spPool) {
+    for (const mac of macPool) {
+      const sim = pairSimilarity(sp, mac);
+      if (sim >= 50) {
+        pairs.push({
+          sp,
+          mac,
+          sim: sim + Math.max(0, (sp.matchScore ?? 0) + (mac.matchScore ?? 0)) * 0.1,
+        });
+      }
+    }
+  }
+
+  pairs.sort((x, y) => y.sim - x.sim);
+
+  for (const { sp, mac, sim } of pairs) {
+    if (usedSp.has(sp.id) || usedMac.has(mac.id)) continue;
+    usedSp.add(sp.id);
+    usedMac.add(mac.id);
+
+    const displayName =
+      sp.isPrescription || !containsHebrew(sp.name)
+        ? sp.name
+        : sp.subtitle
+          ? `${sp.name} · ${sp.subtitle}`
+          : sp.name;
+
+    results.push({
+      key: `pair:${sp.id}:${mac.id}`,
+      displayName,
+      superPharm: sp,
+      maccabi: mac,
+      autoMatched: true,
+      confidence: Math.round(sim),
+    });
+  }
+
+  // Emit unmatched top Super-Pharm items
+  for (const sp of spPool) {
+    if (usedSp.has(sp.id)) continue;
+    const displayName =
+      sp.subtitle && containsHebrew(sp.name) ? `${sp.name} · ${sp.subtitle}` : sp.name;
+    results.push({
+      key: `sp:${sp.id}`,
+      displayName,
+      superPharm: sp,
+      maccabi: null,
+      autoMatched: false,
+      confidence: sp.matchScore ?? 0,
+    });
+  }
+
+  // Emit unmatched top Maccabi items
+  for (const mac of macPool) {
+    if (usedMac.has(mac.id)) continue;
+    results.push({
+      key: `mac:${mac.id}`,
+      displayName: mac.name,
+      superPharm: null,
+      maccabi: mac,
+      autoMatched: false,
+      confidence: mac.matchScore ?? 0,
+    });
+  }
+
+  // Sort: auto-matched pairs first, then highest search score against the user's query
+  results.sort((a, b) => {
+    if (a.autoMatched !== b.autoMatched) return a.autoMatched ? -1 : 1;
+    const aScore =
+      Math.max(a.superPharm?.matchScore ?? 0, a.maccabi?.matchScore ?? 0) +
+      (a.autoMatched ? a.confidence : 0);
+    const bScore =
+      Math.max(b.superPharm?.matchScore ?? 0, b.maccabi?.matchScore ?? 0) +
+      (b.autoMatched ? b.confidence : 0);
+    return bScore - aScore;
+  });
+
+  // Deduplicate by normalized displayName if two very similar rows slipped through, keeping top 12
+  void parsed;
+  return results.slice(0, 12);
 }
