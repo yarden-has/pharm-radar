@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autocompleteSuperPharmAddress,
   checkSuperPharmBatchAvailability,
   mapSuperPharmStockCode,
   parseSuperPharmInventoryPayload,
+  searchSuperPharmMedications,
 } from '../providers/super-pharm';
 import {
   checkMaccabiBatchAvailability,
@@ -10,6 +12,7 @@ import {
   parseMaccabiBranchItem,
   parseMaccabiScheduleLines,
 } from '../providers/maccabi';
+import { searchIsraelLocations } from '../providers/nominatim';
 import { UpstreamError } from '../providers/errors';
 
 describe('live pharmacy providers (strict parsing & zero mock fallback)', () => {
@@ -134,5 +137,66 @@ describe('live pharmacy providers (strict parsing & zero mock fallback)', () => 
     expect(inferMaccabiClosedNow(schedule, new Date('2026-12-06T17:00:00Z'))).toBe(false);
     // Sunday 10:00 Asia/Jerusalem (08:00Z) during Morning shift -> null (cannot confirm exact HH:MM)
     expect(inferMaccabiClosedNow(schedule, new Date('2026-12-06T08:00:00Z'))).toBeNull();
+  });
+
+  it('throws UpstreamError with Hebrew message when Super-Pharm search returns HTML block page', async () => {
+    const htmlFetch = (async () =>
+      new Response('<!DOCTYPE html><html><body>Blocked</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      })) as unknown as typeof fetch;
+
+    let caught: unknown;
+    try {
+      await searchSuperPharmMedications(['Humalog'], htmlFetch);
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(UpstreamError);
+    expect((caught as UpstreamError).chain).toBe('super-pharm');
+    expect((caught as UpstreamError).message).toContain('סופר-פארם');
+  });
+
+  it('throws UpstreamError when Super-Pharm address autocomplete returns HTML block page', async () => {
+    const htmlFetch = (async () =>
+      new Response('<!DOCTYPE html><html><body>Blocked</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      })) as unknown as typeof fetch;
+
+    await expect(autocompleteSuperPharmAddress('תל אביב', htmlFetch)).rejects.toBeInstanceOf(
+      UpstreamError,
+    );
+  });
+
+  it('maps Nominatim Israel search items to UserLocation[] and filters out non-Israel coordinates', async () => {
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify([
+          {
+            lat: '32.0853',
+            lon: '34.7818',
+            display_name: 'דיזנגוף 50, תל אביב - יפו, ישראל',
+            address: { road: 'דיזנגוף', house_number: '50', city: 'תל אביב - יפו' },
+          },
+          {
+            lat: '48.8566',
+            lon: '2.3522',
+            display_name: 'Paris, France',
+            address: { city: 'Paris' },
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const results = await searchIsraelLocations('דיזנגוף 50', mockFetch);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toEqual({
+      lat: 32.0853,
+      lng: 34.7818,
+      label: 'דיזנגוף 50, תל אביב - יפו',
+      cityName: 'תל אביב - יפו',
+    });
   });
 });

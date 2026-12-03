@@ -10,9 +10,27 @@ const SP_BASE = 'https://spinventoryapp.super-pharm.co.il/api/InventoryCheck';
 const SP_HEADERS = {
   'Content-Type': 'application/json',
   Accept: 'application/json',
+  'Accept-Language': 'he-IL,he;q=0.9,en;q=0.8',
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
 };
+
+function parseSuperPharmResponseText<T>(rawText: string): T {
+  const trimmed = rawText.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('<!doctype') || lower.startsWith('<html') || trimmed.startsWith('<')) {
+    throw new UpstreamError(
+      'super-pharm',
+      'סופר-פארם חוסמת זמנית בקשות משרת ענן מחוץ לישראל (מכבי פארם זמינה כרגיל)',
+      503,
+    );
+  }
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    throw new UpstreamError('super-pharm', 'סופר-פארם החזירה תשובה שאינה JSON תקין', 502);
+  }
+}
 
 interface SpProductRaw {
   superposID?: number;
@@ -156,7 +174,8 @@ export async function searchSuperPharmMedications(
       if (!res.ok) {
         throw new UpstreamError('super-pharm', `שגיאת תקשורת מול סופר-פארם (${res.status})`, res.status);
       }
-      return (await res.json()) as SpSearchResponse;
+      const rawText = await res.text();
+      return parseSuperPharmResponseText<SpSearchResponse>(rawText);
     }),
   );
 
@@ -208,12 +227,7 @@ export async function checkSuperPharmBatchAvailability(
   }
 
   const rawText = await res.text();
-  let rawJson: unknown;
-  try {
-    rawJson = JSON.parse(rawText);
-  } catch {
-    throw new UpstreamError('super-pharm', 'סופר-פארם החזירה פלט שאינו JSON');
-  }
+  const rawJson = parseSuperPharmResponseText<unknown>(rawText);
 
   const items = parseSuperPharmInventoryPayload(rawJson);
   const results: SpBranchStockResult[] = [];
@@ -288,7 +302,8 @@ export async function autocompleteSuperPharmAddress(
     throw new UpstreamError('super-pharm', `איתור כתובת נכשל (${res.status})`, res.status);
   }
 
-  const data = (await res.json()) as { predictions?: SpAddressPrediction[] };
+  const rawText = await res.text();
+  const data = parseSuperPharmResponseText<{ predictions?: SpAddressPrediction[] }>(rawText);
   const locations: UserLocation[] = [];
 
   for (const p of data.predictions ?? []) {

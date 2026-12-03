@@ -199,7 +199,13 @@ export default function StrictMedicationDrawer({
         )}
 
         {(chainErrors.superPharm || chainErrors.maccabi) && (
-          <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold text-[#B91C1C]">
+          <div
+            className={
+              unified.length > 0
+                ? 'mt-2 flex flex-wrap gap-2 rounded border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-xs font-semibold text-[#92400E]'
+                : 'mt-2 flex flex-wrap gap-2 text-xs font-semibold text-[#B91C1C]'
+            }
+          >
             {chainErrors.superPharm && <span>סופר-פארם: {chainErrors.superPharm}</span>}
             {chainErrors.maccabi && <span>מכבי פארם: {chainErrors.maccabi}</span>}
           </div>
