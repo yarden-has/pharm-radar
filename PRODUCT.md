@@ -27,6 +27,7 @@ Multi-medication live basket lookup and automatic split-order finder across both
   - Maccabi Pharm (`serguide.maccabi4u.co.il`): English-indexed medication catalog search and single-call multi-drug CBS city-code filtered branch stock checks (`GetSearchPageSearch` accepting comma-separated `largo` codes, plus generic substitutes).
   - Israeli CBS settlements dataset (`data.gov.il`, resource `5c78e9fa-c2e2-4771-93ff-7f400a12f7ba`) for resolving Hebrew city names to CBS city codes.
   - OpenStreetMap Nominatim for reverse geocoding browser GPS coordinates.
+  - Optional Google Places API (New) via `GOOGLE_MAPS_API_KEY` to enrich Maccabi Pharm branches with exact weekly opening hours and live open/closed status (cached 7 days in browser `localStorage` to stay within the 1,000 free calls/month tier).
 - Does not bypass authentication, CAPTCHAs, or anti-bot challenges.
 
 ## Capabilities and Constraints

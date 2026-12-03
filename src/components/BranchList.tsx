@@ -13,6 +13,7 @@ interface BranchListProps {
   selectedBranchId: string | null;
   splitPlan: SplitPlan | null;
   onlyAvailable: boolean;
+  googleHoursConfigured: boolean | null;
   onShowAllBranches: () => void;
   onSelectBranch: (id: string) => void;
 }
@@ -23,6 +24,7 @@ export default function BranchList({
   selectedBranchId,
   splitPlan,
   onlyAvailable,
+  googleHoursConfigured,
   onShowAllBranches,
   onSelectBranch,
 }: BranchListProps) {
@@ -61,6 +63,7 @@ export default function BranchList({
           medications={medications}
           isSelected={selectedBranchId === branch.id}
           splitStopIndex={splitStopIndexMap.get(branch.id) ?? null}
+          googleHoursConfigured={googleHoursConfigured}
           onSelect={() => onSelectBranch(branch.id)}
         />
       ))}

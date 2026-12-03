@@ -4,16 +4,21 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pill, Plus } from 'lucide-react';
 import type {
+  BranchMultiAvailability,
+  GoogleBranchHours,
   MultiAvailabilityResponse,
   SavedMedication,
   UserLocation,
 } from '@/lib/types';
 import {
   loadCabinet,
+  loadCachedBranchHours,
   loadSavedLocation,
   saveCabinet,
+  saveCachedBranchHours,
   saveLocation,
 } from '@/lib/cabinet-storage';
+import { evaluateGoogleHoursNow } from '@/lib/providers/google-places';
 import MedicationCabinetHeader from './MedicationCabinetHeader';
 import StrictMedicationDrawer from './StrictMedicationDrawer';
 import MapLegendStrip, { type ChainFilter, type ViewMode } from './MapLegendStrip';
@@ -36,6 +41,48 @@ const DEFAULT_LOCATION: UserLocation = {
   cityName: 'תל אביב - יפו',
 };
 
+function applyGoogleHoursToBranch(
+  branch: BranchMultiAvailability,
+  cache: Record<string, GoogleBranchHours>,
+): BranchMultiAvailability {
+  if (branch.chain !== 'maccabi') return branch;
+  const entry = cache[branch.id];
+  if (!entry || entry.weekdayDescriptions.length === 0) return branch;
+
+  const evalNow =
+    entry.periods.length > 0 ? evaluateGoogleHoursNow(entry.periods) : null;
+
+  return {
+    ...branch,
+    openingHoursLines: entry.weekdayDescriptions,
+    openingHoursExact: true,
+    isOpen: evalNow ? evalNow.isOpen : branch.isOpen,
+    todayCloseTime: evalNow?.todayCloseTime ?? branch.todayCloseTime ?? null,
+  };
+}
+
+function applyGoogleHoursToResponse(
+  resp: MultiAvailabilityResponse,
+  cache: Record<string, GoogleBranchHours>,
+): MultiAvailabilityResponse {
+  const mapBranch = (b: BranchMultiAvailability) => applyGoogleHoursToBranch(b, cache);
+  return {
+    ...resp,
+    branches: resp.branches.map(mapBranch),
+    fullMatchBranches: resp.fullMatchBranches.map(mapBranch),
+    partialMatchBranches: resp.partialMatchBranches.map(mapBranch),
+    recommendedSplit: resp.recommendedSplit
+      ? {
+          ...resp.recommendedSplit,
+          stops: resp.recommendedSplit.stops.map((s) => ({
+            ...s,
+            branch: mapBranch(s.branch),
+          })),
+        }
+      : null,
+  };
+}
+
 export default function PharmacyFinderApp() {
   const [hydrated, setHydrated] = useState(false);
   const [cabinet, setCabinet] = useState<SavedMedication[]>([]);
@@ -53,6 +100,7 @@ export default function PharmacyFinderApp() {
   const [mobileView, setMobileView] = useState<ViewMode>('list');
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [showSplitRoute, setShowSplitRoute] = useState(false);
+  const [googleHoursConfigured, setGoogleHoursConfigured] = useState<boolean | null>(null);
 
   // Hydrate saved cabinet and last location from browser localStorage
   useEffect(() => {
@@ -127,7 +175,52 @@ export default function PharmacyFinderApp() {
         setApiError(data.error ?? 'שגיאה בבדיקת הזמינות');
         return;
       }
-      setAvailability(data);
+
+      const cachedHours = loadCachedBranchHours();
+      const enrichedInitial = applyGoogleHoursToResponse(data, cachedHours);
+      setAvailability(enrichedInitial);
+
+      const missingMaccabi = enrichedInitial.branches
+        .filter((b) => b.chain === 'maccabi' && !cachedHours[b.id])
+        .slice(0, 15);
+
+      if (missingMaccabi.length > 0) {
+        void (async () => {
+          try {
+            const hrsRes = await fetch('/api/branches/hours', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                branches: missingMaccabi.map((b) => ({
+                  id: b.id,
+                  name: b.name,
+                  address: b.address,
+                  city: b.city,
+                  lat: b.lat,
+                  lng: b.lng,
+                })),
+              }),
+            });
+            if (!hrsRes.ok) return;
+            const hrsData = (await hrsRes.json()) as {
+              configured?: boolean;
+              hoursByBranchId?: Record<string, GoogleBranchHours>;
+            };
+            if (typeof hrsData.configured === 'boolean') {
+              setGoogleHoursConfigured(hrsData.configured);
+            }
+            const fetchedMap = hrsData.hoursByBranchId ?? {};
+            if (Object.keys(fetchedMap).length > 0) {
+              saveCachedBranchHours(fetchedMap);
+              setAvailability((prev) =>
+                prev ? applyGoogleHoursToResponse(prev, fetchedMap) : prev,
+              );
+            }
+          } catch {
+            // Non-blocking enrichment failure keeps Maccabi shift schedule intact
+          }
+        })();
+      }
     } catch {
       setApiError('שגיאת תקשורת מול השרת בעת בדיקת המלאי');
     } finally {
@@ -249,6 +342,7 @@ export default function PharmacyFinderApp() {
                 selectedBranchId={selectedBranchId}
                 splitPlan={availability.recommendedSplit}
                 onlyAvailable={onlyAvailable}
+                googleHoursConfigured={googleHoursConfigured}
                 onShowAllBranches={() => setOnlyAvailable(false)}
                 onSelectBranch={handleSelectBranch}
               />

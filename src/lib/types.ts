@@ -136,3 +136,20 @@ export interface MultiAvailabilityResponse {
   chainStates: Record<PharmacyChain, ChainFetchState>;
   fetchedAt: string;
 }
+
+export interface GoogleOpeningPeriodPoint {
+  day: number; // 0 = Sunday .. 6 = Saturday
+  hour: number;
+  minute: number;
+}
+
+export interface GoogleOpeningPeriod {
+  open: GoogleOpeningPeriodPoint;
+  close?: GoogleOpeningPeriodPoint;
+}
+
+export interface GoogleBranchHours {
+  weekdayDescriptions: string[];
+  periods: GoogleOpeningPeriod[];
+  fetchedAt: string;
+}

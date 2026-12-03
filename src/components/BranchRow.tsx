@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   Clock,
-  ExternalLink,
   MapPin,
   Minus,
   Navigation,
@@ -25,6 +24,7 @@ interface BranchRowProps {
   medications: RequestedMedicationSummary[];
   isSelected: boolean;
   splitStopIndex: number | null;
+  googleHoursConfigured?: boolean | null;
   onSelect: () => void;
 }
 
@@ -70,6 +70,7 @@ export default function BranchRow({
   medications,
   isSelected,
   splitStopIndex,
+  googleHoursConfigured,
   onSelect,
 }: BranchRowProps) {
   const [showSubstitutes, setShowSubstitutes] = useState(false);
@@ -250,20 +251,11 @@ export default function BranchRow({
               )}
 
               {branch.openingHoursExact === false && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#C8D6CE] pt-2 text-[11px]">
-                  <span className="text-[#4A5A52]">
-                    ב-API הציבורי של מכבי פארם מוצגות משמרות בלבד ללא שעות מדויקות.
-                  </span>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${branch.name} ${branch.city}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-extrabold text-[#8E1F6B] hover:underline"
-                  >
-                    <span>שעות מדויקות ב-Google Maps</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
+                <p className="mt-2 border-t border-[#C8D6CE] pt-2 text-[11px] text-[#4A5A52]">
+                  {googleHoursConfigured === false
+                    ? 'להצגת שעות מדויקות מ-Google Maps בתוך האפליקציה יש להגדיר GOOGLE_MAPS_API_KEY.'
+                    : 'ב-API הציבורי של מכבי פארם מוצגות משמרות בלבד; לא נמצאו שעות מדויקות נוספות לסניף זה.'}
+                </p>
               )}
             </div>
           )}
