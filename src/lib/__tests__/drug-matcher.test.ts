@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedMatches,
+  buildUpstreamSearchTerms,
   parseStrictQuery,
   resolveEnglishSearchTerms,
   scoreCandidate,
@@ -74,5 +75,27 @@ describe('drug-matcher', () => {
     const kwikpen = unified.find((u) => u.superPharm?.id === '361114');
     expect(kwikpen?.autoMatched).toBe(false);
     expect(kwikpen?.maccabi).toBeNull();
+  });
+
+  it('builds raw + core upstream queries and auto-matches HUMALOG KWIKPEN PEN JUNI cleanly', () => {
+    const raw = 'HUMALOG KWIKPEN PEN JUNI';
+    const parsed = parseStrictQuery(raw);
+    const terms = buildUpstreamSearchTerms(raw, parsed);
+    expect(terms).toContain('HUMALOG KWIKPEN PEN JUNI');
+    expect(terms).toContain('HUMALOG');
+
+    const spList: MedicationCandidate[] = [
+      { chain: 'super-pharm', id: '643742', name: 'HUMALOG KWIKPEN PEN JUNI.', isPrescription: true, matchScore: 100 },
+      { chain: 'super-pharm', id: '361114', name: 'HUMALOG KWIKPEN', isPrescription: true, matchScore: 65 },
+    ];
+    const macList: MedicationCandidate[] = [
+      { chain: 'maccabi', id: '85372', name: 'HUMALOG KWIKPEN PEN JUNI.', isPrescription: true, matchScore: 100 },
+      { chain: 'maccabi', id: '18784', name: 'HUMALOG KWIKPEN INS.100U 3MLX5', isPrescription: true, matchScore: 65 },
+    ];
+
+    const unified = buildUnifiedMatches(spList, macList, parsed);
+    expect(unified[0].autoMatched).toBe(true);
+    expect(unified[0].superPharm?.id).toBe('643742');
+    expect(unified[0].maccabi?.id).toBe('85372');
   });
 });

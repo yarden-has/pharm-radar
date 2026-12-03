@@ -1,8 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pill, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, Pill, Plus } from 'lucide-react';
 import type {
   BranchMultiAvailability,
   GoogleBranchHours,
@@ -101,6 +101,8 @@ export default function PharmacyFinderApp() {
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [showSplitRoute, setShowSplitRoute] = useState(false);
   const [googleHoursConfigured, setGoogleHoursConfigured] = useState<boolean | null>(null);
+  const checkSeqRef = useRef(0);
+  const availAbortRef = useRef<AbortController | null>(null);
 
   // Hydrate saved cabinet and last location from browser localStorage
   useEffect(() => {
@@ -151,8 +153,15 @@ export default function PharmacyFinderApp() {
     const activeMeds = cabinet.filter((m) => m.active);
     if (activeMeds.length === 0) return;
 
+    availAbortRef.current?.abort();
+    const controller = new AbortController();
+    availAbortRef.current = controller;
+    const reqId = ++checkSeqRef.current;
+
     setChecking(true);
     setApiError(null);
+    setDrawerOpen(false);
+    setEditingMed(null);
     setSelectedBranchId(null);
     setShowSplitRoute(false);
 
@@ -160,6 +169,7 @@ export default function PharmacyFinderApp() {
       const res = await fetch('/api/availability', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           location,
           medications: activeMeds.map((m) => ({
@@ -170,7 +180,9 @@ export default function PharmacyFinderApp() {
           })),
         }),
       });
+      if (controller.signal.aborted || reqId !== checkSeqRef.current) return;
       const data = (await res.json()) as MultiAvailabilityResponse & { error?: string };
+      if (controller.signal.aborted || reqId !== checkSeqRef.current) return;
       if (!res.ok) {
         setApiError(data.error ?? 'שגיאה בבדיקת הזמינות');
         return;
@@ -190,6 +202,7 @@ export default function PharmacyFinderApp() {
             const hrsRes = await fetch('/api/branches/hours', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
               body: JSON.stringify({
                 branches: missingMaccabi.map((b) => ({
                   id: b.id,
@@ -201,11 +214,12 @@ export default function PharmacyFinderApp() {
                 })),
               }),
             });
-            if (!hrsRes.ok) return;
+            if (!hrsRes.ok || reqId !== checkSeqRef.current) return;
             const hrsData = (await hrsRes.json()) as {
               configured?: boolean;
               hoursByBranchId?: Record<string, GoogleBranchHours>;
             };
+            if (reqId !== checkSeqRef.current) return;
             if (typeof hrsData.configured === 'boolean') {
               setGoogleHoursConfigured(hrsData.configured);
             }
@@ -213,7 +227,9 @@ export default function PharmacyFinderApp() {
             if (Object.keys(fetchedMap).length > 0) {
               saveCachedBranchHours(fetchedMap);
               setAvailability((prev) =>
-                prev ? applyGoogleHoursToResponse(prev, fetchedMap) : prev,
+                prev && reqId === checkSeqRef.current
+                  ? applyGoogleHoursToResponse(prev, fetchedMap)
+                  : prev,
               );
             }
           } catch {
@@ -221,10 +237,14 @@ export default function PharmacyFinderApp() {
           }
         })();
       }
-    } catch {
-      setApiError('שגיאת תקשורת מול השרת בעת בדיקת המלאי');
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError' && reqId === checkSeqRef.current) {
+        setApiError('שגיאת תקשורת מול השרת בעת בדיקת המלאי');
+      }
     } finally {
-      setChecking(false);
+      if (reqId === checkSeqRef.current) {
+        setChecking(false);
+      }
     }
   }, [cabinet, location]);
 
@@ -247,34 +267,36 @@ export default function PharmacyFinderApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAF8] text-[#18221D]">
-      <MedicationCabinetHeader
-        location={location}
-        onLocationChange={handleLocationChange}
-        cabinet={cabinet}
-        onToggleMedication={handleToggleMedication}
-        onEditMedication={(med) => {
-          setEditingMed(med);
-          setDrawerOpen(true);
-        }}
-        onRemoveMedication={handleRemoveMedication}
-        onOpenAddDrawer={() => {
-          setEditingMed(null);
-          setDrawerOpen((prev) => !prev);
-        }}
-        onCheckAvailability={handleCheckAvailability}
-        isChecking={checking}
-        isDrawerOpen={drawerOpen}
-      />
+      <div className="sticky top-0 z-30">
+        <MedicationCabinetHeader
+          location={location}
+          onLocationChange={handleLocationChange}
+          cabinet={cabinet}
+          onToggleMedication={handleToggleMedication}
+          onEditMedication={(med) => {
+            setEditingMed(med);
+            setDrawerOpen(true);
+          }}
+          onRemoveMedication={handleRemoveMedication}
+          onOpenAddDrawer={() => {
+            setEditingMed(null);
+            setDrawerOpen((prev) => !prev);
+          }}
+          onCheckAvailability={handleCheckAvailability}
+          isChecking={checking}
+          isDrawerOpen={drawerOpen}
+        />
 
-      <StrictMedicationDrawer
-        open={drawerOpen}
-        editingMed={editingMed}
-        onClose={() => {
-          setDrawerOpen(false);
-          setEditingMed(null);
-        }}
-        onSave={handleSaveMedication}
-      />
+        <StrictMedicationDrawer
+          open={drawerOpen}
+          editingMed={editingMed}
+          onClose={() => {
+            setDrawerOpen(false);
+            setEditingMed(null);
+          }}
+          onSave={handleSaveMedication}
+        />
+      </div>
 
       <MapLegendStrip
         chainFilter={chainFilter}
@@ -303,7 +325,7 @@ export default function PharmacyFinderApp() {
             mobileView === 'map' ? 'hidden' : 'block'
           }`}
         >
-          {checking && (
+          {checking && !availability && (
             <div className="divide-y divide-[#DCE4DF] p-4" aria-busy="true">
               {[1, 2, 3, 4].map((n) => (
                 <div key={n} className="animate-pulse space-y-2 py-3.5">
@@ -318,8 +340,15 @@ export default function PharmacyFinderApp() {
             </div>
           )}
 
-          {!checking && availability && (
-            <>
+          {checking && availability && (
+            <div className="flex items-center gap-2 border-b border-[#C8D6CE] bg-[#F9EFF6] px-4 py-2 text-xs font-extrabold text-[#8E1F6B]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>סורק זמינות עדכנית בסניפים...</span>
+            </div>
+          )}
+
+          {availability && (
+            <div className={checking ? 'pointer-events-none opacity-65 transition-opacity' : ''}>
               {availability.recommendedSplit && (
                 <SplitOrderCard
                   splitPlan={availability.recommendedSplit}
@@ -346,7 +375,7 @@ export default function PharmacyFinderApp() {
                 onShowAllBranches={() => setOnlyAvailable(false)}
                 onSelectBranch={handleSelectBranch}
               />
-            </>
+            </div>
           )}
 
           {!checking && !availability && (
@@ -411,7 +440,7 @@ export default function PharmacyFinderApp() {
       </main>
 
       <footer className="border-t border-[#C8D6CE] bg-[#EEF3EF] px-4 py-2 text-center text-[11px] font-medium text-[#4A5A52]">
-        נתוני המלאי נשלפים בזמן אמת ישירות ממערכות סופר-פארם ומכבי פארם ללא שמירה בשרת; התרופות שלך
+        נתוני המלאי נשלפים בזמן אמת ב-פארם-רדאר ישירות ממערכות סופר-פארם ומכבי פארם ללא שמירה בשרת; התרופות שלך
         שמורות בדפדפן בלבד. מומלץ לוודא טלפונית מול בית המרקחת לפני ההגעה.
       </footer>
     </div>

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SavedMedication, UserLocation } from '@/lib/types';
+import BrandMark from './BrandMark';
 
 const QUICK_CITIES: UserLocation[] = [
   { lat: 32.0853, lng: 34.7818, label: 'תל אביב - יפו', cityName: 'תל אביב - יפו' },
@@ -125,10 +126,13 @@ export default function MedicationCabinetHeader({
   const activeCount = cabinet.filter((m) => m.active).length;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#0E281E] bg-[#163B2D] text-[#FAFAF8]">
+    <header className="border-b border-[#0E281E] bg-[#163B2D] text-[#FAFAF8]">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-lg font-extrabold tracking-tight sm:text-xl">איתור מלאי תרופות</h1>
+          <div className="flex items-center gap-2">
+            <BrandMark />
+            <h1 className="text-lg font-extrabold tracking-tight sm:text-xl">פארם-רדאר</h1>
+          </div>
 
           <div className="relative" ref={panelRef}>
             <button

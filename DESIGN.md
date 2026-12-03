@@ -1,5 +1,5 @@
 ---
-name: איתור מלאי תרופות (Pharm Finder)
+name: פארם-רדאר (PharmRadar)
 description: Orienteering Map & Legend RTL visual system for live multi-medication pharmacy stock lookup and split-order routing across Super-Pharm and Maccabi Pharm.
 colors:
   pine-deep: "#163B2D"
@@ -96,7 +96,7 @@ components:
     textColor: "{colors.surface-white}"
 ---
 
-# Design System: איתור מלאי תרופות (Pharm Finder)
+# Design System: פארם-רדאר (PharmRadar)
 
 ## Overview
 
@@ -134,7 +134,7 @@ The palette pairs restrained natural map neutrals with high-contrast forest pine
 **Body & UI Font:** `Heebo` (`var(--font-heebo), sans-serif`) loaded via `next/font/google` for both Hebrew (`hebrew`) and English drug terminology (`latin`).
 
 ### Hierarchy
-- **Headline** (`800`, `1.25rem`, line-height `1.25`, tracking `-0.015em`): Application title (`איתור מלאי תרופות`).
+- **Headline** (`800`, `1.25rem`, line-height `1.25`, tracking `-0.015em`): Application title (`פארם-רדאר`).
 - **Title** (`800`, `1rem`, line-height `1.35`): Drawer headings, split-route heading, and branch names.
 - **Body** (`400`, `0.875rem`, line-height `1.5`): Branch addresses, helper text, and empty-state guidance.
 - **Label** (`700`, `0.75rem`, line-height `1.3`): Medication cabinet chips, filter buttons, stock pills, and legend telemetry.

@@ -60,10 +60,14 @@ export default function PharmacyMap({
     layerGroupRef.current = group;
 
     const containerEl = containerRef.current;
+    let rafId = 0;
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
-            map.invalidateSize();
+            cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+              map.invalidateSize({ animate: false });
+            });
           })
         : null;
     if (resizeObserver) {
@@ -71,6 +75,7 @@ export default function PharmacyMap({
     }
 
     return () => {
+      cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;

@@ -141,7 +141,7 @@ export async function searchSuperPharmMedications(
 ): Promise<MedicationCandidate[]> {
   const cleanTerms = Array.from(
     new Set(searchTerms.map((t) => t.trim()).filter((t) => t.length >= 2)),
-  ).slice(0, 2);
+  ).slice(0, 3);
   if (cleanTerms.length === 0) return [];
 
   const responses = await Promise.all(

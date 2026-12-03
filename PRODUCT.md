@@ -38,7 +38,11 @@ Multi-medication live basket lookup and automatic split-order finder across both
 - Interactive map (Leaflet + OpenStreetMap/Carto tiles, zero paid map API keys) paired with a distance-sorted branch list using browser geolocation or Hebrew address/city search.
 - Strict no-fallback policy: live unauthenticated public endpoints only; upstream failures, timeouts, or unmatched medications must be surfaced honestly per chain and per item rather than substituting mock or cached-seed inventory.
 - Stateless deployment on Vercel free tier with no server-side database.
-- Undecided: Product name and brand voice/identity are not yet fixed.
+
+## Brand Commitments
+- **Name:** פארם-רדאר (PharmRadar)
+- **Tagline:** סריקת מלאי חיה בסופר-פארם ומכבי פארם
+- **Emblem:** Concentric compass-ring radar mark (`src/components/BrandMark.tsx`, `src/app/icon.svg`) in forest-pine (`#163B2D`) and course-plum (`#8E1F6B`).
 
 ## Evidence on Hand
 - Live unauthenticated public endpoints for Super-Pharm (verified multi-SKU `SuperPosids` batch array), Maccabi Pharm (verified comma-separated `largo` batch queries and `Humalog` catalog matching), `data.gov.il` CBS settlements, and OpenStreetMap Nominatim have been probed and verified.

@@ -253,6 +253,33 @@ export function resolveEnglishSearchTerms(
 }
 
 /**
+ * Builds up to 3 upstream search queries (full raw query, parsed core term, and first core brand token)
+ * so portals using contiguous-substring search (like Maccabi) never drop multi-word inputs.
+ */
+export function buildUpstreamSearchTerms(
+  rawQuery: string,
+  parsed: ParsedStrictQuery,
+): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (val: string) => {
+    const trimmed = val.trim();
+    if (trimmed.length < 2) return;
+    if (!candidates.some((c) => c.toUpperCase() === trimmed.toUpperCase())) {
+      candidates.push(trimmed);
+    }
+  };
+
+  pushUnique(rawQuery);
+  pushUnique(parsed.primarySearchTerm);
+  const firstWord = parsed.primarySearchTerm.split(/\s+/)[0] ?? '';
+  if (firstWord.length >= 3) {
+    pushUnique(firstWord);
+  }
+
+  return candidates.slice(0, 3);
+}
+
+/**
  * Scores how closely a pharmacy catalog candidate matches the user's strict specification
  * (form, strength/volume, and core terms).
  */
@@ -323,10 +350,32 @@ export function scoreCandidate(
     }
   }
 
+  const rawTokens = parsed.effectiveSpec.query
+    .split(/[\s,/.-]+/)
+    .map((t) => t.trim().toUpperCase())
+    .filter((t) => t.length >= 3);
+  if (rawTokens.length > 0 && rawTokens.every((t) => haystack.includes(t))) {
+    score += 35;
+  }
+
   return { score, matchedQualifiers, mismatchedQualifiers };
 }
 
-const VARIANT_FLAGS = ['FORTE', 'EXTRA', 'PLUS', 'CHILD', 'KIDS', 'BABY', 'MIX', 'NIGHT', 'DAY', 'COLD', 'SINUS'];
+const VARIANT_FLAGS = [
+  'FORTE',
+  'EXTRA',
+  'PLUS',
+  'CHILD',
+  'KIDS',
+  'BABY',
+  'MIX',
+  'NIGHT',
+  'DAY',
+  'COLD',
+  'SINUS',
+  'JUNI',
+  'JUNIOR',
+];
 
 function extractCandidateProfile(cand: MedicationCandidate) {
   const rawText = `${cand.name} ${cand.subtitle ?? ''}`;

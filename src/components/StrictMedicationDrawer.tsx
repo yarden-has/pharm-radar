@@ -42,7 +42,10 @@ export default function StrictMedicationDrawer({
   const [addedKeys, setAddedKeys] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setLoading(false);
+      return;
+    }
     if (editingMed) {
       setQuery(editingMed.spec.query || editingMed.label);
     } else {
@@ -58,9 +61,13 @@ export default function StrictMedicationDrawer({
   }, [open, editingMed]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setLoading(false);
+      return;
+    }
     const trimmed = query.trim();
     if (trimmed.length < 2) {
+      setLoading(false);
       setUnified([]);
       setSpAll([]);
       setMacAll([]);
@@ -71,13 +78,16 @@ export default function StrictMedicationDrawer({
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
+      if (controller.signal.aborted) return;
       setLoading(true);
       setSearchErr(null);
       try {
         const res = await fetch(`/api/medications/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         const data = (await res.json()) as SearchApiResponse;
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           setSearchErr(data.error ?? 'שגיאה בחיפוש תרופה');
           return;
@@ -88,11 +98,13 @@ export default function StrictMedicationDrawer({
         setChainErrors(data.errors ?? {});
         setManualOverrides({});
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if (!controller.signal.aborted && (err as Error).name !== 'AbortError') {
           setSearchErr('תקלת תקשורת בחיפוש התרופה');
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 350);
 
@@ -137,7 +149,7 @@ export default function StrictMedicationDrawer({
   return (
     <section
       aria-label="הוספת תרופה לסל"
-      className="border-b-2 border-[#163B2D] bg-white px-4 py-3.5"
+      className="absolute inset-x-0 top-full z-40 max-h-[72vh] overflow-y-auto border-b-2 border-[#163B2D] bg-white px-4 py-3.5 shadow-[0_6px_18px_rgba(22,59,45,0.16)]"
     >
       <div className="mx-auto max-w-7xl">
         <div className="mb-2.5 flex items-center justify-between gap-2">

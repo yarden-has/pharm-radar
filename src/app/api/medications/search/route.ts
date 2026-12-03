@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   buildUnifiedMatches,
+  buildUpstreamSearchTerms,
   containsHebrew,
   parseStrictQuery,
   resolveEnglishSearchTerms,
@@ -65,10 +66,10 @@ export async function GET(req: NextRequest) {
   let maccabiRaw: MedicationCandidate[] = [];
   let resolvedEnglishTerms: string[] = [];
 
-  // Query Super-Pharm first (or in parallel with Maccabi when query is already English)
-  const spSearchTerms = [parsed.primarySearchTerm];
+  // Query Super-Pharm + Maccabi with raw query, core term, and first brand token
+  const spSearchTerms = buildUpstreamSearchTerms(q, parsed);
   if (!containsHebrew(parsed.primarySearchTerm)) {
-    resolvedEnglishTerms = [parsed.primarySearchTerm];
+    resolvedEnglishTerms = spSearchTerms;
     const [spRes, macRes] = await Promise.allSettled([
       searchSuperPharmMedications(spSearchTerms),
       searchMaccabiMedications(resolvedEnglishTerms),
