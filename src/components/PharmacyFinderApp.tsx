@@ -8,6 +8,7 @@ import type {
   GoogleBranchHours,
   MultiAvailabilityResponse,
   SavedMedication,
+  UnifiedMedicationMatch,
   UserLocation,
 } from '@/lib/types';
 import {
@@ -83,6 +84,58 @@ function applyGoogleHoursToResponse(
   };
 }
 
+async function repairMissingChainMappings(
+  meds: SavedMedication[],
+  signal?: AbortSignal,
+): Promise<{ updated: SavedMedication[]; changed: boolean }> {
+  const needsRepair = meds.filter((m) => !m.superPharm || !m.maccabi);
+  if (needsRepair.length === 0) {
+    return { updated: meds, changed: false };
+  }
+
+  const repairedById = new Map<string, SavedMedication>();
+  await Promise.all(
+    needsRepair.map(async (med) => {
+      try {
+        const q = (med.spec.query || med.label).trim();
+        if (q.length < 2) return;
+        const res = await fetch(`/api/medications/search?q=${encodeURIComponent(q)}`, { signal });
+        if (!res.ok) return;
+        const data = (await res.json()) as { unified?: UnifiedMedicationMatch[] };
+        const normLabel = med.label.trim().toUpperCase();
+        const match = (data.unified ?? []).find(
+          (u) =>
+            u.autoMatched &&
+            ((med.superPharm && u.superPharm?.id === med.superPharm.id) ||
+              (med.maccabi && u.maccabi?.id === med.maccabi.id) ||
+              u.displayName.trim().toUpperCase() === normLabel),
+        );
+        if (!match) return;
+        const nextSp = med.superPharm ?? match.superPharm;
+        const nextMac = med.maccabi ?? match.maccabi;
+        if (nextSp !== med.superPharm || nextMac !== med.maccabi) {
+          repairedById.set(med.id, {
+            ...med,
+            superPharm: nextSp,
+            maccabi: nextMac,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Ignore non-fatal repair lookup error
+      }
+    }),
+  );
+
+  if (repairedById.size === 0) {
+    return { updated: meds, changed: false };
+  }
+  return {
+    updated: meds.map((m) => repairedById.get(m.id) ?? m),
+    changed: true,
+  };
+}
+
 export default function PharmacyFinderApp() {
   const [hydrated, setHydrated] = useState(false);
   const [cabinet, setCabinet] = useState<SavedMedication[]>([]);
@@ -113,6 +166,18 @@ export default function PharmacyFinderApp() {
     setHydrated(true);
     if (savedCabinet.length === 0) {
       setDrawerOpen(true);
+      return;
+    }
+
+    // Automatically backfill stale localStorage medications missing one chain ID
+    if (savedCabinet.some((m) => !m.superPharm || !m.maccabi)) {
+      const ctrl = new AbortController();
+      void repairMissingChainMappings(savedCabinet, ctrl.signal).then(({ updated, changed }) => {
+        if (changed && !ctrl.signal.aborted) {
+          setCabinet(updated);
+        }
+      });
+      return () => ctrl.abort();
     }
   }, []);
 
@@ -138,10 +203,23 @@ export default function PharmacyFinderApp() {
 
   const handleSaveMedication = (saved: SavedMedication) => {
     setCabinet((prev) => {
-      const idx = prev.findIndex((m) => m.id === saved.id);
-      if (idx >= 0) {
+      const idxById = prev.findIndex((m) => m.id === saved.id);
+      if (idxById >= 0) {
         const next = [...prev];
-        next[idx] = saved;
+        next[idxById] = saved;
+        return next;
+      }
+      // Deduplicate if re-adding a medication already in the cabinet
+      const normLabel = saved.label.trim().toUpperCase();
+      const idxByMatch = prev.findIndex(
+        (m) =>
+          (saved.superPharm && m.superPharm?.id === saved.superPharm.id) ||
+          (saved.maccabi && m.maccabi?.id === saved.maccabi.id) ||
+          m.label.trim().toUpperCase() === normLabel,
+      );
+      if (idxByMatch >= 0) {
+        const next = [...prev];
+        next[idxByMatch] = { ...saved, id: prev[idxByMatch].id };
         return next;
       }
       return [...prev, saved];
@@ -166,13 +244,27 @@ export default function PharmacyFinderApp() {
     setShowSplitRoute(false);
 
     try {
+      let medsForCheck = activeMeds;
+      if (activeMeds.some((m) => !m.superPharm || !m.maccabi)) {
+        const { updated, changed } = await repairMissingChainMappings(
+          activeMeds,
+          controller.signal,
+        );
+        if (controller.signal.aborted || reqId !== checkSeqRef.current) return;
+        if (changed) {
+          medsForCheck = updated;
+          const byId = new Map(updated.map((u) => [u.id, u]));
+          setCabinet((prev) => prev.map((m) => byId.get(m.id) ?? m));
+        }
+      }
+
       const res = await fetch('/api/availability', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
           location,
-          medications: activeMeds.map((m) => ({
+          medications: medsForCheck.map((m) => ({
             id: m.id,
             label: m.label,
             superposId: m.superPharm ? Number(m.superPharm.id) : null,
@@ -267,7 +359,7 @@ export default function PharmacyFinderApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAF8] text-[#18221D]">
-      <div className="sticky top-0 z-30">
+      <div className="sticky top-0 z-50">
         <MedicationCabinetHeader
           location={location}
           onLocationChange={handleLocationChange}
@@ -424,7 +516,7 @@ export default function PharmacyFinderApp() {
 
         {/* Map Pane */}
         <div
-          className={`lg:col-span-6 lg:block lg:h-[calc(100vh-175px)] ${
+          className={`relative z-0 isolate lg:col-span-6 lg:block lg:h-[calc(100vh-175px)] ${
             mobileView === 'map' ? 'block h-[calc(100vh-210px)]' : 'hidden'
           }`}
         >

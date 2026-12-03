@@ -458,9 +458,9 @@ function pairSimilarity(sp: MedicationCandidate, mac: MedicationCandidate): numb
   const sharedNums = a.numbers.filter((n) => b.numbers.includes(n));
   score += sharedNums.length * 15;
 
-  // Penalize mismatched primary numbers if both carry numbers
+  // Reject conflicting numeric variants (e.g. MIX 25 vs MIX 50, or 200u vs 100u)
   if (a.numbers.length > 0 && b.numbers.length > 0 && sharedNums.length === 0) {
-    score -= 25;
+    return -50;
   }
 
   return score;

@@ -98,4 +98,20 @@ describe('drug-matcher', () => {
     expect(unified[0].superPharm?.id).toBe('643742');
     expect(unified[0].maccabi?.id).toBe('85372');
   });
+
+  it('auto-pairs MIX 25 with MIX 25 and never MIX 50', () => {
+    const parsed = parseStrictQuery('HUMALOG MIX');
+    const spList: MedicationCandidate[] = [
+      { chain: 'super-pharm', id: '361112', name: 'HUMALOG MIX 25 KWIKPEN', isPrescription: true, matchScore: 60 },
+    ];
+    const macList: MedicationCandidate[] = [
+      { chain: 'maccabi', id: '18783', name: 'HUMALOG INSULIN MIX 50 KWIKPEN', isPrescription: true, matchScore: 60 },
+      { chain: 'maccabi', id: '18782', name: 'HUMALOG INSULIN MIX 25 KWIKPE', isPrescription: true, matchScore: 60 },
+    ];
+
+    const unified = buildUnifiedMatches(spList, macList, parsed);
+    const mix25 = unified.find((u) => u.superPharm?.id === '361112');
+    expect(mix25?.autoMatched).toBe(true);
+    expect(mix25?.maccabi?.id).toBe('18782');
+  });
 });
