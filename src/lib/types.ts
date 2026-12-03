@@ -85,6 +85,8 @@ export interface BranchMultiAvailability {
   distanceMeters: number;
   phone?: string | null;
   openingHours?: string | null;
+  openingHoursLines?: string[];
+  openingHoursExact?: boolean;
   isOpen?: boolean | null;
   todayCloseTime?: string | null;
   wazeUrl: string;

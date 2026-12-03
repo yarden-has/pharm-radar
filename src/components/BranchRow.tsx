@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  Clock,
+  ExternalLink,
   MapPin,
   Minus,
   Navigation,
@@ -71,6 +73,14 @@ export default function BranchRow({
   onSelect,
 }: BranchRowProps) {
   const [showSubstitutes, setShowSubstitutes] = useState(false);
+  const [showHours, setShowHours] = useState(false);
+
+  const hoursLines =
+    branch.openingHoursLines && branch.openingHoursLines.length > 0
+      ? branch.openingHoursLines
+      : branch.openingHours
+        ? branch.openingHours.split(' · ').filter(Boolean)
+        : [];
 
   const allSubstitutes = Object.entries(branch.items).flatMap(([medId, item]) => {
     if (!item.substitutes || item.substitutes.length === 0) return [];
@@ -129,11 +139,34 @@ export default function BranchRow({
                   {branch.availableCount} מתוך {branch.requestedCount} במלאי
                 </span>
 
-                {branch.isOpen === true && (
-                  <span className="text-[#15803D]">
-                    · פתוח עכשיו{branch.todayCloseTime ? ` (עד ${branch.todayCloseTime})` : ''}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowHours((p) => !p);
+                  }}
+                  aria-expanded={showHours}
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-bold transition-colors ${
+                    branch.isOpen === true
+                      ? 'border-[#15803D] bg-[#ECFDF5] text-[#15803D] hover:bg-[#DCFCE7]'
+                      : branch.isOpen === false
+                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]'
+                        : 'border-[#C8D6CE] bg-[#EEF3EF] text-[#163B2D] hover:bg-[#DFEAE2]'
+                  }`}
+                  title="לחץ להצגת שעות פתיחה מלאות"
+                >
+                  <Clock className="h-3 w-3 shrink-0" />
+                  <span>
+                    {branch.isOpen === true
+                      ? `פתוח עכשיו${branch.todayCloseTime ? ` · עד ${branch.todayCloseTime}` : ''}`
+                      : branch.isOpen === false
+                        ? 'סגור עכשיו'
+                        : 'שעות פתיחה'}
                   </span>
-                )}
+                  <ChevronDown
+                    className={`h-3 w-3 shrink-0 transition-transform ${showHours ? 'rotate-180' : ''}`}
+                  />
+                </button>
               </div>
 
               <h3 className="text-sm font-extrabold leading-snug text-[#18221D] sm:text-base">
@@ -149,11 +182,6 @@ export default function BranchRow({
               <div className="tabular-nums text-base font-extrabold text-[#163B2D] sm:text-lg">
                 {formatDistanceHe(branch.distanceMeters)}
               </div>
-              {branch.todayCloseTime && branch.isOpen !== true && (
-                <div className="tabular-nums text-[11px] text-[#4A5A52]">
-                  סגירה {branch.todayCloseTime}
-                </div>
-              )}
             </div>
           </div>
 
@@ -177,8 +205,67 @@ export default function BranchRow({
             })}
           </div>
 
-          {branch.openingHours && (
-            <p className="mt-1.5 text-[11px] text-[#4A5A52]">{branch.openingHours}</p>
+          {showHours && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-2.5 rounded border border-[#C8D6CE] bg-[#EEF3EF] p-2.5 text-xs text-[#18221D]"
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="font-extrabold text-[#163B2D]">שעות פתיחה</span>
+                {branch.todayCloseTime && (
+                  <span className="tabular-nums text-[11px] font-bold text-[#4A5A52]">
+                    שעת סגירה היום: {branch.todayCloseTime}
+                  </span>
+                )}
+              </div>
+
+              {hoursLines.length > 0 ? (
+                <ul className="space-y-1">
+                  {hoursLines.map((line) => {
+                    const sepIdx = line.indexOf(':');
+                    if (sepIdx > 0) {
+                      const day = line.slice(0, sepIdx).trim();
+                      const hrs = line.slice(sepIdx + 1).trim();
+                      return (
+                        <li
+                          key={line}
+                          className="flex items-center justify-between gap-3 border-b border-[#DCE4DF] pb-1 last:border-b-0 last:pb-0"
+                        >
+                          <span className="font-bold text-[#163B2D]">{day}</span>
+                          <span className="tabular-nums font-semibold" dir="ltr">
+                            {hrs}
+                          </span>
+                        </li>
+                      );
+                    }
+                    return (
+                      <li key={line} className="tabular-nums font-semibold">
+                        {line}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-[#4A5A52]">לא פורסמו שעות פתיחה מפורטות לסניף זה.</p>
+              )}
+
+              {branch.openingHoursExact === false && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#C8D6CE] pt-2 text-[11px]">
+                  <span className="text-[#4A5A52]">
+                    ב-API הציבורי של מכבי פארם מוצגות משמרות בלבד ללא שעות מדויקות.
+                  </span>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${branch.name} ${branch.city}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-extrabold text-[#8E1F6B] hover:underline"
+                  >
+                    <span>שעות מדויקות ב-Google Maps</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+            </div>
           )}
 
           {/* Actions */}

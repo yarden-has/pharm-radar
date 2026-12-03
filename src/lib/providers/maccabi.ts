@@ -73,6 +73,9 @@ export interface MacBranchStockResult {
   distanceMeters: number;
   phone: string | null;
   openingHours: string | null;
+  openingHoursLines: string[];
+  openingHoursExact: boolean;
+  isOpen: boolean | null;
   wazeUrl: string;
   googleMapsUrl: string;
   stockByLargoCode: Record<string, StockStatus>;
@@ -109,28 +112,83 @@ async function fetchMacJson<T>(
   }
 }
 
-export function formatMaccabiSchedule(details?: MacScheduleRow[]): string | null {
-  if (!Array.isArray(details) || details.length === 0) return null;
-  const openDays = details
-    .filter((d) => d.Morning === 'X' || d.Afternoon === 'X' || d.Evening === 'X')
+const MACCABI_DAY_NAMES: Record<string, string> = {
+  '1': 'ראשון',
+  '2': 'שני',
+  '3': 'שלישי',
+  '4': 'רביעי',
+  '5': 'חמישי',
+  '6': 'שישי',
+  '7': 'שבת',
+};
+
+export function parseMaccabiScheduleLines(details?: MacScheduleRow[]): string[] {
+  if (!Array.isArray(details) || details.length === 0) return [];
+  return details
+    .filter((d) => d.Week_Day)
     .map((d) => {
-      const dayMap: Record<string, string> = {
-        '1': 'א׳',
-        '2': 'ב׳',
-        '3': 'ג׳',
-        '4': 'ד׳',
-        '5': 'ה׳',
-        '6': 'ו׳',
-        '7': 'ש׳',
-      };
+      const dayLabel = MACCABI_DAY_NAMES[d.Week_Day ?? ''] ?? `יום ${d.Week_Day}`;
       const shifts = [
         d.Morning === 'X' ? 'בוקר' : '',
         d.Afternoon === 'X' ? 'צהריים' : '',
         d.Evening === 'X' ? 'ערב' : '',
       ].filter(Boolean);
-      return `${dayMap[d.Week_Day ?? ''] ?? d.Week_Day}: ${shifts.join('/')}`;
+      return shifts.length > 0 ? `${dayLabel}: ${shifts.join(' · ')}` : `${dayLabel}: סגור`;
     });
-  return openDays.length > 0 ? openDays.slice(0, 3).join(' · ') : null;
+}
+
+export function formatMaccabiSchedule(details?: MacScheduleRow[]): string | null {
+  const lines = parseMaccabiScheduleLines(details).filter((l) => !l.endsWith(': סגור'));
+  return lines.length > 0 ? lines.slice(0, 3).join(' · ') : null;
+}
+
+/**
+ * Determines when a Maccabi branch is definitely closed based on Asia/Jerusalem local time
+ * and scheduled shifts. Returns `false` if definitively closed, or `null` when inside an active
+ * shift window (since Maccabi's public API omits exact HH:MM open/close times).
+ */
+export function inferMaccabiClosedNow(
+  details?: MacScheduleRow[],
+  now: Date = new Date(),
+): boolean | null {
+  if (!Array.isArray(details) || details.length === 0) return null;
+
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Jerusalem',
+    weekday: 'short',
+    hour: 'numeric',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(now);
+  const weekdayStr = parts.find((p) => p.type === 'weekday')?.value ?? '';
+  const hourVal = Number.parseInt(parts.find((p) => p.type === 'hour')?.value ?? '', 10);
+
+  const weekMap: Record<string, string> = {
+    Sun: '1',
+    Mon: '2',
+    Tue: '3',
+    Wed: '4',
+    Thu: '5',
+    Fri: '6',
+    Sat: '7',
+  };
+  const todayCode = weekMap[weekdayStr];
+  if (!todayCode || !Number.isFinite(hourVal)) return null;
+
+  const todayRow = details.find((d) => d.Week_Day === todayCode);
+  if (!todayRow) return false;
+
+  const hasMorning = todayRow.Morning === 'X';
+  const hasAfternoon = todayRow.Afternoon === 'X';
+  const hasEvening = todayRow.Evening === 'X';
+
+  if (!hasMorning && !hasAfternoon && !hasEvening) return false;
+  if (hourVal < 7 || hourVal >= 22) return false;
+  if (hourVal < 13 && !hasMorning) return false;
+  if (hourVal >= 13 && hourVal < 17 && !hasAfternoon) return false;
+  if (hourVal >= 17 && !hasEvening) return false;
+
+  return null;
 }
 
 export function parseMaccabiBranchItem(
@@ -180,6 +238,8 @@ export function parseMaccabiBranchItem(
   const street = `${item.STREET_NAME ?? ''} ${item.HOUSE_NUMBER ?? ''}`.trim();
   const branchCode = String(item.PositionId ?? item.ItemKey ?? `${coords.lat},${coords.lng}`);
 
+  const openingHoursLines = parseMaccabiScheduleLines(item.SCHEDULE_DETAILS);
+
   return {
     branchCode,
     name: (item.SERVICE_NAME ?? item.MACABI_BRUNCH_NAME ?? 'מכבי פארם').trim(),
@@ -190,6 +250,9 @@ export function parseMaccabiBranchItem(
     distanceMeters,
     phone: item.MOBPHONENUMBER || item.PHONENUMBER || null,
     openingHours: formatMaccabiSchedule(item.SCHEDULE_DETAILS),
+    openingHoursLines,
+    openingHoursExact: false,
+    isOpen: inferMaccabiClosedNow(item.SCHEDULE_DETAILS),
     wazeUrl,
     googleMapsUrl,
     stockByLargoCode,

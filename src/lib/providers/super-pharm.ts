@@ -67,6 +67,8 @@ export interface SpBranchStockResult {
   lng: number;
   distanceMeters: number;
   openingHours: string | null;
+  openingHoursLines: string[];
+  openingHoursExact: boolean;
   todayCloseTime: string | null;
   isOpen: boolean | null;
   wazeUrl: string;
@@ -240,6 +242,11 @@ export async function checkSuperPharmBatchAvailability(
     const { wazeUrl, googleMapsUrl } = buildNavigationLinks(coords.lat, coords.lng);
     const branchCode = String(b.BranchCode);
 
+    const openingHoursLines = (b.BranchOpeningTime ?? '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
     results.push({
       branchCode,
       name: `סופר-פארם ${b.BranchName ?? branchCode}`.trim(),
@@ -248,7 +255,9 @@ export async function checkSuperPharmBatchAvailability(
       lat: coords.lat,
       lng: coords.lng,
       distanceMeters,
-      openingHours: b.BranchOpeningTime ? b.BranchOpeningTime.replace(/\r\n/g, ' · ') : null,
+      openingHours: openingHoursLines.length > 0 ? openingHoursLines.join(' · ') : null,
+      openingHoursLines,
+      openingHoursExact: openingHoursLines.length > 0,
       todayCloseTime: b.TodayCloseTime ?? null,
       isOpen: typeof b.IsOpen === 'boolean' ? b.IsOpen : null,
       wazeUrl,

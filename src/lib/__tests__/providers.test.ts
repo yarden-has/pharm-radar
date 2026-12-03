@@ -6,7 +6,9 @@ import {
 } from '../providers/super-pharm';
 import {
   checkMaccabiBatchAvailability,
+  inferMaccabiClosedNow,
   parseMaccabiBranchItem,
+  parseMaccabiScheduleLines,
 } from '../providers/maccabi';
 import { UpstreamError } from '../providers/errors';
 
@@ -33,7 +35,9 @@ describe('live pharmacy providers (strict parsing & zero mock fallback)', () => 
                 Latitude: 34.78227,
                 Longitude: 32.08689,
                 DistanceInMeters: 181.8,
-                IsOpen: true,
+                IsOpen: false,
+                TodayCloseTime: '23:00',
+                BranchOpeningTime: "א'-ה': 07:30-23:00\r\nשישי: 07:30-19:00",
               },
               Products: [
                 { ProductSuperPosId: 275343, AvailableInStock: 1 },
@@ -55,6 +59,12 @@ describe('live pharmacy providers (strict parsing & zero mock fallback)', () => 
     expect(res[0].lng).toBe(34.78227);
     expect(res[0].stockBySuperposId['275343']).toBe('in_stock');
     expect(res[0].stockBySuperposId['305784']).toBe('out_of_stock');
+    expect(res[0].isOpen).toBe(false);
+    expect(res[0].openingHoursExact).toBe(true);
+    expect(res[0].openingHoursLines).toEqual([
+      "א'-ה': 07:30-23:00",
+      'שישי: 07:30-19:00',
+    ]);
   });
 
   it('throws UpstreamError on invalid Super-Pharm payload instead of falling back', () => {
@@ -103,5 +113,26 @@ describe('live pharmacy providers (strict parsing & zero mock fallback)', () => 
     await expect(
       checkMaccabiBatchAvailability(['113'], '5000', 32.0853, 34.7818, htmlFetch),
     ).rejects.toThrow(UpstreamError);
+  });
+
+  it('parses Maccabi schedule lines and identifies closed windows without claiming open', () => {
+    const schedule = [
+      { Week_Day: '1', Morning: 'X', Afternoon: 'X', Evening: '' },
+      { Week_Day: '6', Morning: 'X', Afternoon: '', Evening: '' },
+      { Week_Day: '7', Morning: '', Afternoon: '', Evening: '' },
+    ];
+    const lines = parseMaccabiScheduleLines(schedule);
+    expect(lines).toEqual([
+      'ראשון: בוקר · צהריים',
+      'שישי: בוקר',
+      'שבת: סגור',
+    ]);
+
+    // Saturday in Israel (UTC+2 -> 2026-12-05T10:00:00Z is Saturday 12:00 Asia/Jerusalem)
+    expect(inferMaccabiClosedNow(schedule, new Date('2026-12-05T10:00:00Z'))).toBe(false);
+    // Sunday 19:00 Asia/Jerusalem (17:00Z) with no Evening shift -> closed
+    expect(inferMaccabiClosedNow(schedule, new Date('2026-12-06T17:00:00Z'))).toBe(false);
+    // Sunday 10:00 Asia/Jerusalem (08:00Z) during Morning shift -> null (cannot confirm exact HH:MM)
+    expect(inferMaccabiClosedNow(schedule, new Date('2026-12-06T08:00:00Z'))).toBeNull();
   });
 });

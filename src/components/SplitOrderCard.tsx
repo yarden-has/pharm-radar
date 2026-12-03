@@ -78,6 +78,14 @@ export default function SplitOrderCard({
                     <span className="tabular-nums font-bold text-[#163B2D]">
                       {formatDistanceHe(branch.distanceMeters)}
                     </span>
+                    {branch.isOpen === true && (
+                      <span className="mr-1.5 font-bold text-[#15803D]">
+                        · פתוח{branch.todayCloseTime ? ` עד ${branch.todayCloseTime}` : ' עכשיו'}
+                      </span>
+                    )}
+                    {branch.isOpen === false && (
+                      <span className="mr-1.5 font-bold text-[#B91C1C]">· סגור עכשיו</span>
+                    )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {pickupMedicationIds.map((medId) => (
