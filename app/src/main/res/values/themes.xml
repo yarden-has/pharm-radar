@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PharmRadar" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#163B2D</item>
+        <item name="android:navigationBarColor">#FAFAF8</item>
+        <item name="android:windowBackground">#FAFAF8</item>
+    </style>
+</resources>

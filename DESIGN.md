@@ -131,7 +131,7 @@ The palette pairs restrained natural map neutrals with high-contrast forest pine
 
 ## Typography
 
-**Body & UI Font:** `Heebo` (`var(--font-heebo), sans-serif`) loaded via `next/font/google` for both Hebrew (`hebrew`) and English drug terminology (`latin`).
+**Body & UI Font:** `Heebo` bundled directly as TrueType resources (`app/src/main/res/font/heebo_*.ttf`, weights 400–800) via `HeeboFontFamily` for both Hebrew (`hebrew`) and English drug terminology (`latin`).
 
 ### Hierarchy
 - **Headline** (`800`, `1.25rem`, line-height `1.25`, tracking `-0.015em`): Application title (`פארם-רדאר`).
@@ -144,18 +144,18 @@ The palette pairs restrained natural map neutrals with high-contrast forest pine
 
 ## Layout
 
-- **Mobile (`< 1024px`):** Single-column flow with sticky pine cabinet header, compact sage legend strip (`רשימה` / `מפה` switcher), optional pinned split-order card, and full-width hairline-separated branch rows.
-- **Desktop (`>= 1024px`):** Synchronized 12-column split (`6` columns scrollable list on RTL start, `6` columns sticky Leaflet map on RTL end) capped at `max-w-7xl` (`1280px`).
+- **Phone (`< 840dp`):** Single-column flow with pinned forest-pine cabinet header, compact sage legend strip (`רשימה` / `מפה` switcher), optional split-order card, and full-width hairline-separated branch rows (`LazyColumn`) or full-screen `osmdroid` map.
+- **Tablet (`>= 840dp`):** Synchronized 50/50 split (scrollable branch list on RTL start, `osmdroid` map on RTL end) separated by a `1dp` `#C8D6CE` hairline.
 
 ## Elevation & Depth
 
-Surfaces are flat by default and separated by crisp `1px`–`2px` hairlines (`#DCE4DF` and `#C8D6CE`). Ambient shadow (`0 6px 18px rgba(22, 59, 45, 0.16)`) appears only on floating overlays (location dropdown popover and Leaflet map popups).
+Surfaces are flat by default and separated by crisp `1dp`–`2dp` hairlines (`#DCE4DF` and `#C8D6CE`). Elevation shadow appears only on floating overlays (`ModalBottomSheet` drawers and the floating selected-branch card on the map).
 
-**The Hairline-Over-Shadow Rule.** List rows and split-stop panels rely on structural `1px` borders rather than stacked drop-shadow cards.
+**The Hairline-Over-Shadow Rule.** List rows and split-stop panels rely on structural `1dp` borders rather than stacked drop-shadow cards.
 
 ## Shapes
 
-Compact architectural corners (`4px` for buttons, chips, and inputs; `6px` for Leaflet popups; `9999px` circles strictly for numbered ISOM control badges and map pins).
+Compact architectural corners (`4dp` for buttons, chips, and inputs; `6dp` for the floating map card; `CircleShape` strictly for numbered ISOM control badges and map pins).
 
 ## Components
 
@@ -168,19 +168,19 @@ Compact architectural corners (`4px` for buttons, chips, and inputs; `6px` for L
 - **Style:** `28px` circular badge with `2px` `#8E1F6B` border. White fill + plum numeral at rest; solid `#8E1F6B` fill + white numeral when selected or assigned as a split-order stop.
 
 ### Per-Medication Stock Chips
-- Compact `4px`-radius bordered pills displaying an icon (`lucide-react` `Check`, `AlertTriangle`, `X`, `Minus`), the medication label, and explicit status (`במלאי`, `מלאי מוגבל`, `אזל`, `לא ממופה ברשת`).
+- Compact `4dp`-radius bordered pills displaying a Material vector icon (`Check`, `WarningAmber`, `Close`, `Remove`), the medication label, and explicit status (`במלאי`, `מלאי מוגבל`, `אזל`, `לא ממופה ברשת`).
 
 ### Inputs & Selects
-- `#FAFAF8` fill, `1px` `#C8D6CE` border, `4px` radius, `#18221D` text, `2px` `#8E1F6B` `:focus-visible` ring.
+- `#FAFAF8` fill, `1dp` `#C8D6CE` border, `4dp` radius, `#18221D` text, `#8E1F6B` cursor.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep `tabular-nums` on every distance, count, and timestamp.
-- **Do** pair every branch row's control number with its corresponding Leaflet map marker.
+- **Do** keep `tnum` (`fontFeatureSettings = "tnum"`) on every distance, count, and timestamp.
+- **Do** pair every branch row's control number with its corresponding `osmdroid` map marker.
 - **Do** display explicit per-chain errors and unmapped medication indicators honestly.
 
 ### Don't:
 - **Don't** add marketing hero sections, eyebrow kickers above headings, or decorative blur/gradient text.
 - **Don't** wrap list items in nested shadowed cards; use crisp hairline dividers on `#FAFAF8`.
-- **Don't** substitute unicode emoji icons for `lucide-react` strokes or fabricate fallback stock data.
+- **Don't** substitute unicode emoji icons for vector icons or fabricate fallback stock data.

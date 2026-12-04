@@ -1,22 +1,24 @@
-# Dependencies
-node_modules/
-/.pnp
-.pnp.*
-.yarn/*
-
-# Next.js / Build
-.next/
-out/
+# Android / Gradle
+local.properties
+.gradle/
 build/
-*.tsbuildinfo
-next-env.d.ts
+app/build/
+.idea/
+*.iml
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+.cxx/
+captures/
+*.hprof
+.navigation/
 
-# Vercel
-.vercel/
-
-# Env
-.env
-.env*.local
+# OS / Misc
+.DS_Store
+Thumbs.db
 
 # Impeccable runtime artifacts (keep PRODUCT.md, DESIGN.md, config.json, surfaces/, design.json)
 .impeccable/questions/
