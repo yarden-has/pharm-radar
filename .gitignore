@@ -19,9 +19,3 @@ captures/
 # OS / Misc
 .DS_Store
 Thumbs.db
-
-# Impeccable runtime artifacts (keep PRODUCT.md, DESIGN.md, config.json, surfaces/, design.json)
-.impeccable/questions/
-.impeccable/mocks/
-.impeccable/review/
-.impeccable/config.local.json
