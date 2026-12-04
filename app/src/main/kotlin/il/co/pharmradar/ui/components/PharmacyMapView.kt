@@ -7,6 +7,8 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +43,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -57,9 +64,11 @@ import il.co.pharmradar.ui.theme.PharmTextStyles
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private fun createUserPinDrawable(context: Context): BitmapDrawable {
@@ -134,6 +143,73 @@ private fun createControlMarkerDrawable(
     return BitmapDrawable(context.resources, bitmap)
 }
 
+internal data class MapLatLng(
+    val lat: Double,
+    val lng: Double,
+)
+
+internal fun isValidMapCoordinate(lat: Double, lng: Double): Boolean =
+    lat.isFinite() &&
+        lng.isFinite() &&
+        lat in -85.0..85.0 &&
+        lng in -180.0..180.0 &&
+        !(lat == 0.0 && lng == 0.0)
+
+internal fun selectCameraTargetPoints(
+    location: UserLocation,
+    branches: List<BranchMultiAvailability>,
+    splitPlan: SplitPlan?,
+    showSplitRoute: Boolean,
+    maxNonStopBranches: Int = 15,
+): List<MapLatLng> {
+    val points = mutableListOf<MapLatLng>()
+    if (isValidMapCoordinate(location.lat, location.lng)) {
+        points.add(MapLatLng(location.lat, location.lng))
+    }
+
+    if (showSplitRoute && splitPlan != null && splitPlan.stops.isNotEmpty()) {
+        for (stop in splitPlan.stops) {
+            if (isValidMapCoordinate(stop.branch.lat, stop.branch.lng)) {
+                points.add(MapLatLng(stop.branch.lat, stop.branch.lng))
+            }
+        }
+        return points
+    }
+
+    val splitIds = splitPlan?.stops?.mapTo(mutableSetOf()) { it.branch.id }.orEmpty()
+    val stopBranches = mutableListOf<MapLatLng>()
+    val nonStopBranches = mutableListOf<MapLatLng>()
+
+    for (branch in branches) {
+        if (!isValidMapCoordinate(branch.lat, branch.lng)) continue
+        val pt = MapLatLng(branch.lat, branch.lng)
+        if (branch.id in splitIds) {
+            stopBranches.add(pt)
+        } else if (nonStopBranches.size < maxNonStopBranches) {
+            nonStopBranches.add(pt)
+        }
+    }
+
+    points.addAll(stopBranches)
+    points.addAll(nonStopBranches)
+    return points
+}
+
+internal fun hasNonDegenerateSpan(points: List<MapLatLng>): Boolean {
+    if (points.size <= 1) return false
+    var minLat = Double.POSITIVE_INFINITY
+    var maxLat = Double.NEGATIVE_INFINITY
+    var minLng = Double.POSITIVE_INFINITY
+    var maxLng = Double.NEGATIVE_INFINITY
+    for (p in points) {
+        if (p.lat < minLat) minLat = p.lat
+        if (p.lat > maxLat) maxLat = p.lat
+        if (p.lng < minLng) minLng = p.lng
+        if (p.lng > maxLng) maxLng = p.lng
+    }
+    return (maxLat - minLat) > 1e-4 || (maxLng - minLng) > 1e-4
+}
+
 @Composable
 fun PharmacyMapView(
     location: UserLocation,
@@ -149,18 +225,50 @@ fun PharmacyMapView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnSelectBranch by rememberUpdatedState(onSelectBranch)
 
-    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var lastSelectedAnimated by remember { mutableStateOf<String?>(null) }
+    var lastCameraKey by remember { mutableStateOf<Any?>(null) }
 
     val selectedBranch = remember(branches, selectedBranchId) {
         branches.firstOrNull { it.id == selectedBranchId }
     }
 
-    DisposableEffect(lifecycleOwner, mapViewRef) {
-        val mapView = mapViewRef
-        if (mapView == null) {
-            return@DisposableEffect onDispose {}
+    val isDisposed = remember(context) { AtomicBoolean(false) }
+    val mapView = remember(context) {
+        object : MapView(context) {
+            override fun dispatchDraw(canvas: Canvas) {
+                // Clamp canvas strictly to view bounds so osmdroid tiles cannot bleed over sibling Compose UI
+                val saveCount = canvas.save()
+                canvas.clipRect(0, 0, width, height)
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(saveCount)
+            }
+        }.apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            outlineProvider = ViewOutlineProvider.BOUNDS
+            clipToOutline = true
+            clipChildren = true
+            clipToPadding = true
+            setBackgroundColor(0xFFFAFAF8.toInt())
+            // Prevent temporary window detaches in Compose from tearing down tile threads or MapViewRepository
+            setDestroyMode(false)
+            setTileSource(TileSourceFactory.MAPNIK)
+            setUseDataConnection(true)
+            setMultiTouchControls(true)
+            isTilesScaledToDpi = true
+            minZoomLevel = 4.0
+            maxZoomLevel = 19.0
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
+            controller.setZoom(13.5)
+            if (isValidMapCoordinate(location.lat, location.lng)) {
+                controller.setCenter(GeoPoint(location.lat, location.lng))
+            }
         }
+    }
+
+    DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
@@ -170,138 +278,153 @@ fun PharmacyMapView(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            isDisposed.set(true)
             lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
             mapView.onDetach()
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                    isTilesScaledToDpi = true
-                    controller.setZoom(13.5)
-                    controller.setCenter(GeoPoint(location.lat, location.lng))
-                    mapViewRef = this
-                }
-            },
-            update = { mapView ->
-                mapView.overlays.clear()
+    Box(modifier = modifier.clipToBounds()) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds(),
+                factory = { mapView },
+                update = { view ->
+                    if (isDisposed.get()) return@AndroidView
 
-                // Orienteering course dashed purple polyline for split route
-                if (splitPlan != null && splitPlan.stops.size >= 2) {
-                    val density = context.resources.displayMetrics.density
-                    val routeLine = Polyline(mapView).apply {
-                        setPoints(
-                            listOf(GeoPoint(location.lat, location.lng)) +
-                                splitPlan.stops.map { GeoPoint(it.branch.lat, it.branch.lng) },
-                        )
-                        outlinePaint.color = 0xE68E1F6B.toInt()
-                        outlinePaint.strokeWidth = 3.5f * density
-                        outlinePaint.pathEffect = DashPathEffect(
-                            floatArrayOf(7f * density, 6f * density),
-                            0f,
-                        )
-                    }
-                    mapView.overlays.add(routeLine)
-                }
+                    view.overlays.clear()
 
-                // User location marker
-                val userMarker = Marker(mapView).apply {
-                    position = GeoPoint(location.lat, location.lng)
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    icon = createUserPinDrawable(context)
-                    title = "המיקום שנבחר: ${location.label}"
-                }
-                mapView.overlays.add(userMarker)
-
-                val splitIndexById = splitPlan?.stops
-                    ?.mapIndexed { idx, s -> s.branch.id to idx }
-                    ?.toMap()
-                    .orEmpty()
-
-                val boundsPoints = mutableListOf(GeoPoint(location.lat, location.lng))
-                var selectedPoint: GeoPoint? = null
-
-                // Render non-selected branches first, then highlighted/selected on top
-                val orderedBranches = branches.sortedBy { b ->
-                    val isStop = splitIndexById.containsKey(b.id)
-                    val isSel = b.id == selectedBranchId
-                    when {
-                        isSel -> 3
-                        isStop -> 2
-                        b.isFullMatch -> 1
-                        else -> 0
-                    }
-                }
-
-                for (branch in orderedBranches) {
-                    val splitIdx = splitIndexById[branch.id]
-                    val isStop = splitIdx != null
-                    val isSelected = branch.id == selectedBranchId
-                    val num = if (splitIdx != null) splitIdx + 1 else branch.controlNumber
-                    val pt = GeoPoint(branch.lat, branch.lng)
-
-                    if (isSelected) {
-                        selectedPoint = pt
-                    }
-
-                    val marker = Marker(mapView).apply {
-                        position = pt
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                        icon = createControlMarkerDrawable(
-                            context = context,
-                            number = num,
-                            chain = branch.chain,
-                            highlighted = isStop || isSelected,
-                        )
-                        setInfoWindow(null)
-                        setOnMarkerClickListener { _, _ ->
-                            currentOnSelectBranch(branch.id)
-                            true
+                    // Orienteering course dashed purple polyline for split route
+                    if (splitPlan != null && splitPlan.stops.size >= 2) {
+                        val routePoints = buildList {
+                            if (isValidMapCoordinate(location.lat, location.lng)) {
+                                add(GeoPoint(location.lat, location.lng))
+                            }
+                            splitPlan.stops.forEach { stop ->
+                                if (isValidMapCoordinate(stop.branch.lat, stop.branch.lng)) {
+                                    add(GeoPoint(stop.branch.lat, stop.branch.lng))
+                                }
+                            }
+                        }
+                        if (routePoints.size >= 2) {
+                            val density = context.resources.displayMetrics.density
+                            val routeLine = Polyline(view).apply {
+                                setPoints(routePoints)
+                                outlinePaint.color = 0xE68E1F6B.toInt()
+                                outlinePaint.strokeWidth = 3.5f * density
+                                outlinePaint.pathEffect = DashPathEffect(
+                                    floatArrayOf(7f * density, 6f * density),
+                                    0f,
+                                )
+                            }
+                            view.overlays.add(routeLine)
                         }
                     }
-                    mapView.overlays.add(marker)
 
-                    if (isStop || boundsPoints.size < 16) {
-                        boundsPoints.add(pt)
-                    }
-                }
-
-                mapView.invalidate()
-
-                if (selectedBranchId != null && selectedBranchId != lastSelectedAnimated && selectedPoint != null) {
-                    lastSelectedAnimated = selectedBranchId
-                    mapView.post {
-                        if (mapView.zoomLevelDouble < 14.5) {
-                            mapView.controller.setZoom(14.5)
+                    // User location marker
+                    if (isValidMapCoordinate(location.lat, location.lng)) {
+                        val userMarker = Marker(view).apply {
+                            position = GeoPoint(location.lat, location.lng)
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            icon = createUserPinDrawable(context)
+                            setInfoWindow(null)
+                            title = "המיקום שנבחר: ${location.label}"
                         }
-                        mapView.controller.animateTo(selectedPoint)
-                    }
-                } else if (selectedBranchId == null) {
-                    lastSelectedAnimated = null
-                    val targetPoints = if (showSplitRoute && splitPlan != null && splitPlan.stops.isNotEmpty()) {
-                        listOf(GeoPoint(location.lat, location.lng)) +
-                            splitPlan.stops.map { GeoPoint(it.branch.lat, it.branch.lng) }
-                    } else {
-                        boundsPoints
+                        view.overlays.add(userMarker)
                     }
 
-                    mapView.post {
-                        if (targetPoints.size > 1 && mapView.width > 0 && mapView.height > 0) {
-                            val box = BoundingBox.fromGeoPoints(targetPoints)
-                            mapView.zoomToBoundingBox(box, true, 90, 15.5, 400L)
-                        } else {
-                            mapView.controller.setZoom(13.5)
-                            mapView.controller.setCenter(GeoPoint(location.lat, location.lng))
+                    val splitIndexById = splitPlan?.stops
+                        ?.mapIndexed { idx, s -> s.branch.id to idx }
+                        ?.toMap()
+                        .orEmpty()
+
+                    var selectedPoint: GeoPoint? = null
+
+                    // Render non-selected branches first, then highlighted/selected on top
+                    val orderedBranches = branches.sortedBy { b ->
+                        val isStop = splitIndexById.containsKey(b.id)
+                        val isSel = b.id == selectedBranchId
+                        when {
+                            isSel -> 3
+                            isStop -> 2
+                            b.isFullMatch -> 1
+                            else -> 0
                         }
                     }
-                }
-            },
-        )
+
+                    for (branch in orderedBranches) {
+                        if (!isValidMapCoordinate(branch.lat, branch.lng)) continue
+                        val splitIdx = splitIndexById[branch.id]
+                        val isStop = splitIdx != null
+                        val isSelected = branch.id == selectedBranchId
+                        val num = if (splitIdx != null) splitIdx + 1 else branch.controlNumber
+                        val pt = GeoPoint(branch.lat, branch.lng)
+
+                        if (isSelected) {
+                            selectedPoint = pt
+                        }
+
+                        val marker = Marker(view).apply {
+                            position = pt
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            icon = createControlMarkerDrawable(
+                                context = context,
+                                number = num,
+                                chain = branch.chain,
+                                highlighted = isStop || isSelected,
+                            )
+                            setInfoWindow(null)
+                            setOnMarkerClickListener { _, _ ->
+                                currentOnSelectBranch(branch.id)
+                                true
+                            }
+                        }
+                        view.overlays.add(marker)
+                    }
+
+                    view.invalidate()
+
+                    val targetPoints = selectCameraTargetPoints(
+                        location = location,
+                        branches = branches,
+                        splitPlan = splitPlan,
+                        showSplitRoute = showSplitRoute,
+                    )
+                    val cameraKey = Triple(location, targetPoints, showSplitRoute)
+
+                    if (selectedBranchId != null && selectedBranchId != lastSelectedAnimated && selectedPoint != null) {
+                        lastSelectedAnimated = selectedBranchId
+                        view.doOnLayout {
+                            if (isDisposed.get()) return@doOnLayout
+                            if (view.zoomLevelDouble < 14.5) {
+                                view.controller.setZoom(14.5)
+                            }
+                            view.controller.animateTo(selectedPoint)
+                        }
+                    } else if (selectedBranchId == null) {
+                        lastSelectedAnimated = null
+                        if (cameraKey != lastCameraKey) {
+                            lastCameraKey = cameraKey
+                            view.doOnLayout {
+                                if (isDisposed.get()) return@doOnLayout
+                                if (hasNonDegenerateSpan(targetPoints) && view.width > 0 && view.height > 0) {
+                                    val box = BoundingBox.fromGeoPoints(
+                                        targetPoints.map { GeoPoint(it.lat, it.lng) },
+                                    )
+                                    view.zoomToBoundingBox(box, true, 90, 15.5, 400L)
+                                } else if (isValidMapCoordinate(location.lat, location.lng)) {
+                                    view.controller.setZoom(13.5)
+                                    view.controller.setCenter(GeoPoint(location.lat, location.lng))
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
 
         // Compact map legend overlay (top-start)
         Row(

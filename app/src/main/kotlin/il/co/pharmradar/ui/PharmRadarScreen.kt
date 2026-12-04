@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import il.co.pharmradar.ui.components.BranchRowItem
 import il.co.pharmradar.ui.components.EmptyBranchesState
@@ -87,6 +88,7 @@ fun PharmRadarScreen(
             onCheckAvailability = viewModel::checkAvailability,
             isChecking = state.checking,
             isDrawerOpen = state.drawerOpen,
+            modifier = Modifier.zIndex(1f),
         )
 
         BoxWithConstraints(
@@ -109,6 +111,7 @@ fun PharmRadarScreen(
                     fullMatchCount = state.availability?.fullMatchBranches?.size ?: 0,
                     partialCount = state.availability?.partialMatchBranches?.size ?: 0,
                     onRetry = viewModel::checkAvailability,
+                    modifier = Modifier.zIndex(1f),
                 )
 
                 if (!state.apiError.isNullOrBlank()) {
@@ -202,10 +205,15 @@ fun PharmRadarScreen(
         }
 
         // Honest footer
-        HorizontalDivider(color = PharmColors.HairlineStrong, thickness = 1.dp)
+        HorizontalDivider(
+            color = PharmColors.HairlineStrong,
+            thickness = 1.dp,
+            modifier = Modifier.zIndex(1f),
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .zIndex(1f)
                 .background(PharmColors.LegendSage)
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 8.dp),

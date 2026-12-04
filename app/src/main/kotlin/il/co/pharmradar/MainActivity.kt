@@ -50,11 +50,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Initialize osmdroid user agent and cache paths so OpenStreetMap tiles load reliably
+        // Initialize osmdroid configuration, user agent, and writable cache paths before rendering MapView
+        val osmBaseDir = File(cacheDir, "osmdroid").apply { mkdirs() }
+        val osmTileDir = File(osmBaseDir, "tiles").apply { mkdirs() }
         Configuration.getInstance().apply {
-            userAgentValue = BuildConfig.APPLICATION_ID
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
+            load(applicationContext, getSharedPreferences("osmdroid_prefs", Context.MODE_PRIVATE))
+            userAgentValue = "${BuildConfig.APPLICATION_ID}/${BuildConfig.VERSION_NAME}"
+            osmdroidBasePath = osmBaseDir
+            osmdroidTileCache = osmTileDir
+            isDebugMapTileDownloader = BuildConfig.DEBUG
         }
 
         enableEdgeToEdge(
